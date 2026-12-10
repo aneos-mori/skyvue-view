@@ -141,7 +141,7 @@ body.rszing,body.rszing *{cursor:row-resize!important;user-select:none}
 </head>
 <body>
 <div class="bar">
-  <h1>シーロメータ比較 <span style="font-weight:400">CS136 / CL31 (データロガー)</span></h1><small class="hint" id="verTxt" title="画面とサーバの Ver.">Ver. 2026-12-10.20</small>
+  <h1>シーロメータ比較 <span style="font-weight:400">CS136 / CL31 (データロガー)</span></h1><small class="hint" id="verTxt" title="画面とサーバの Ver.">Ver. 2026-12-10.21</small>
   <label title="読み込む日数。「最新」は届いたデータの最新日までの日数で、新しいデータが届くと自動で更新。多いほど開くのに時間がかかる">読込 <select autocomplete="off" id="period">
     <option value="1">最新 1 日</option><option value="2" selected>最新 2 日</option><option value="3">最新 3 日</option><option value="7">最新 7 日</option><option value="14">最新 14 日</option><option value="range">日付を指定…</option></select></label>
   <span id="rangeBox"><input type="date" id="d0"> 〜 <input type="date" id="d1"> <button id="rangeGo" class="primary">表示</button></span>
@@ -1031,13 +1031,25 @@ function clLogin(){
   if ($("clLogin")) return;
   const el = document.createElement("div"); el.id = "clLogin";
   el.innerHTML = `<div class="clBox"><h2 style="margin:0 0 6px;font-size:18px">シーロメータ比較 CS136 / CL31</h2>
-    <div class="hint" style="margin-bottom:12px">閲覧には、招待されたメールアドレスでのログインが必要です。</div>
-    <div class="row"><input id="clEmail" type="email" placeholder="メールアドレス" style="flex:1;font-size:15px;padding:6px"><button id="clSend" class="primary" style="font-size:14px">ログイン用のメールを送る</button></div>
-    <div id="clStep2" hidden style="margin-top:12px"><div class="hint">メールに届いたリンクを開くか、メールに書かれたコードを入力してください。</div>
-      <div class="row" style="margin-top:6px"><input id="clCode" inputmode="numeric" placeholder="コード" style="width:140px;font-size:15px;padding:6px"><button id="clVerify" class="primary" style="font-size:14px">ログイン</button></div></div>
+    <div class="hint" style="margin-bottom:12px">閲覧には、登録されたメールアドレスとパスワードでのログインが必要です。</div>
+    <div class="row" style="margin-bottom:8px"><input id="clEmail" type="email" placeholder="メールアドレス" autocomplete="username" style="flex:1;font-size:15px;padding:6px"></div>
+    <div class="row"><input id="clPass" type="password" placeholder="パスワード" autocomplete="current-password" style="flex:1;font-size:15px;padding:6px"><button id="clPwGo" class="primary" style="font-size:14px">ログイン</button></div>
+    <div style="margin-top:14px"><a href="#" id="clMailLink" class="hint">パスワードを使わず、メールでログインする</a></div>
+    <div id="clMailBox" hidden style="margin-top:8px"><button id="clSend" style="font-size:13px">ログイン用のメールを送る</button>
+      <div id="clStep2" hidden style="margin-top:12px"><div class="hint">メールに届いたリンクを開くか、メールに書かれたコードを入力してください。</div>
+      <div class="row" style="margin-top:6px"><input id="clCode" inputmode="numeric" placeholder="コード" style="width:140px;font-size:15px;padding:6px"><button id="clVerify" class="primary" style="font-size:14px">ログイン</button></div></div></div>
     <div id="clMsg" style="margin-top:10px;color:var(--bad)"></div></div>`;
   document.body.appendChild(el);
   try{ $("clEmail").value = localStorage.getItem("skyvue.cloud.email") || ""; }catch(e){}
+  $("clMailLink").onclick = ev => { ev.preventDefault(); $("clMailBox").hidden = false; };
+  const pwGo = async () => {
+    const email = $("clEmail").value.trim(), password = $("clPass").value;
+    if (!email || !password){ $("clMsg").textContent = "メールアドレスとパスワードを入力してください"; return; }
+    try{ localStorage.setItem("skyvue.cloud.email", email); }catch(e){}
+    try{ clSetSession(await clAuth("token?grant_type=password", {email, password})); location.reload(); }
+    catch(e){ $("clMsg").style.color = "var(--bad)"; $("clMsg").textContent = "ログインできませんでした: " + (/invalid/i.test(e.message) ? "メールアドレスかパスワードが違います" : e.message); }
+  };
+  $("clPwGo").onclick = pwGo; $("clPass").addEventListener("keydown", ev => { if (ev.key === "Enter") pwGo(); });
   $("clSend").onclick = async () => {
     const email = $("clEmail").value.trim(); if (!email){ $("clMsg").textContent = "メールアドレスを入力してください"; return; }
     try{ localStorage.setItem("skyvue.cloud.email", email); }catch(e){}
@@ -1165,7 +1177,7 @@ async function poll(){
     const st = await (await api("api/status")).json();
     const first = !APP.st; APP.st = st; APP.err = 0;
     if (first && st.readOnly){ RO = true; $("ftpBox").style.display = "none"; $("noteAdd").closest(".row").style.display = "none"; $("setBtn").textContent = "受信状況"; notesList(); }
-    if (first){ $("verTxt").textContent = `Ver. 2026-12-10.20 / サーバ Ver. ${st.version}`; document.title = `シーロメータ比較 - ${st.host}`; }
+    if (first){ $("verTxt").textContent = `Ver. 2026-12-10.21 / サーバ Ver. ${st.version}`; document.title = `シーロメータ比較 - ${st.host}`; }
     statusUi();
     if (st.seq !== APP.seq){
       let reload = first;
