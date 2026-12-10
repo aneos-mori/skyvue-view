@@ -1,0 +1,1763 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>シーロメータ比較</title>
+<style>
+:root{
+  --bg:#f3f5f8; --panel:#ffffff; --ink:#1b1f24; --ink2:#4b5563; --muted:#8a94a3;
+  --line:#e1e5ea; --grid:#eceff3; --accent:#2563eb; --nodata:#c9ced6;
+  --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+  --A:#2563eb; --B:#e8710a;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1216; --panel:#171b21; --ink:#e7eaee; --ink2:#b4bcc7; --muted:#7c8694;
+    --line:#2a3038; --grid:#232931; --accent:#60a5fa; --nodata:#3a414b; --A:#60a5fa; --B:#fb923c;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1216; --panel:#171b21; --ink:#e7eaee; --ink2:#b4bcc7; --muted:#7c8694;
+  --line:#2a3038; --grid:#232931; --accent:#60a5fa; --nodata:#3a414b; --A:#60a5fa; --B:#fb923c;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font:12px/1.4 "Segoe UI","Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+@media (max-width:900px),(max-height:600px){ body{height:auto;overflow:auto} main{flex:none!important;min-height:1100px} }
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;padding:5px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:14px;margin:0;font-weight:600;white-space:nowrap}
+button,select,input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+button{cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{border-color:var(--bad);color:var(--bad)}
+.bar label{display:flex;gap:4px;align-items:center;color:var(--ink2);white-space:nowrap}
+.bar input[type=number]{width:52px}
+.spacer{flex:1}
+.chip{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;color:#fff;font-weight:700}
+.chip.A{background:var(--A)} .chip.B{background:var(--B)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+.st{display:flex;align-items:center;gap:5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 240px}
+.hint{color:var(--muted);font-size:11px}
+#dirTxt{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---- 左列: 時系列グラフを縦積み (同一時間軸)、右列: プロファイルほか。左右の高さは独立して変更できる ---- */
+main{flex:1;min-height:0;display:grid;gap:8px;padding:8px;grid-template-columns:minmax(0,1fr) 410px}
+.col{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+.col > .card{flex:var(--g,1) 1 0;min-height:0}
+.g-a{--g:1.3}.g-b{--g:1.3}.g-cb{--g:1.15}.g-df{--g:.8}.g-prof{--g:2.6}.g-res{--g:1.95}
+@media (max-width:900px){
+  main{grid-template-columns:minmax(0,1fr)}
+  .col > .card{flex:none!important}
+  .g-a,.g-b{height:260px}.g-cb{height:230px}.g-df{height:150px}.g-prof{height:380px}.g-res{height:300px}
+}
+.resbody{flex:1;min-height:0;display:flex;gap:8px}
+.resbody .plot{flex:0 0 40%}
+/* ---- 縦に並んだグラフの高さ変更 (境目をドラッグ / ダブルクリックで初期値) ---- */
+.col > .card{position:relative}
+.rsz{position:absolute;left:8px;right:8px;bottom:-7px;height:8px;cursor:row-resize;z-index:6;border-radius:4px}
+.rsz::after{content:"";position:absolute;left:50%;top:3px;width:36px;height:2px;margin-left:-18px;border-radius:1px;background:var(--line)}
+.rsz:hover,.rsz.drag{background:rgba(37,99,235,.18)}
+.rsz:hover::after,.rsz.drag::after{background:var(--accent)}
+body.rszing,body.rszing *{cursor:row-resize!important;user-select:none}
+@media (max-width:900px){ .rsz{display:none} }
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;display:flex;flex-direction:column;min-height:0;min-width:0}
+.card h2{font-size:12px;margin:0 0 2px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card h2.hrow{display:flex;align-items:baseline;gap:6px}
+.card h2.hrow > small{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cbnow{margin-left:auto;display:flex;gap:4px;font-weight:400;font-size:11.5px;flex-shrink:0;align-items:baseline}
+.cbnow .tm{color:var(--muted);margin-right:2px}
+.cbnow .ly{border:1px solid var(--line);border-radius:5px;padding:0 6px;color:var(--ink2);background:var(--bg)}
+.cbnow .ly b{color:var(--ink);font-weight:600}
+.cbnow .ly.off{color:var(--muted);opacity:.65}
+.cbnow .ly.vv{border-color:#e0457a;color:#e0457a}
+.card h2 small{font-weight:400;color:var(--muted);margin-left:6px}
+.plot{flex:1;min-height:0;position:relative}
+.plot canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;color:var(--ink2);font-size:11px;margin-top:2px}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:3px}
+.cbar{display:flex;align-items:center;gap:4px}
+.cbar canvas{width:100px;height:9px;border-radius:2px}
+#stats{overflow:auto;flex:1;min-height:0;min-width:0;font-size:11px}
+#stats table{border-collapse:collapse;width:100%}
+#stats td,#stats th{padding:1px 3px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+#stats td[colspan]{white-space:normal}
+#stats th{color:var(--muted);font-weight:400}
+#stats td:first-child,#stats th:first-child{text-align:left;color:var(--muted)}
+#stats .sec{color:var(--ink);font-weight:600;padding-top:4px;text-align:left}
+#tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  box-shadow:0 4px 14px rgba(0,0,0,.15);border-radius:8px;padding:5px 8px;font-size:12px;display:none;z-index:10;white-space:nowrap}
+#tip .t{font-weight:600}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink2);text-align:center;padding:10px}
+#toast{position:fixed;right:12px;bottom:12px;max-width:440px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);
+  border-radius:8px;padding:8px 12px;box-shadow:0 6px 18px rgba(0,0,0,.18);display:none;z-index:30}
+#drop{position:fixed;inset:0;display:none;z-index:20;pointer-events:none}
+#drop div{position:absolute;top:0;bottom:0;width:50%;display:flex;align-items:center;justify-content:center;font-size:20px;border:3px dashed}
+.notePanel{position:fixed;top:44px;right:12px;z-index:60;width:min(560px,calc(100vw - 24px));max-height:65vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px 12px;font-size:12px}
+.notePanel .row{display:flex;gap:6px;align-items:center;margin:8px 0}
+.notePanel .row input{font-size:12px}
+.noteItem{display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px solid var(--line)}
+.noteItem .nt{color:#b45309;cursor:pointer;white-space:nowrap}
+.noteItem .nx{flex:1;word-break:break-all}
+.noteItem button{font-size:11px;padding:0 6px}
+
+.slotSum{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 2px;border:1px solid var(--line);border-radius:6px;cursor:pointer;white-space:nowrap}
+.slotSum:hover{background:var(--bg)}
+.stat{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border:1px solid var(--line);border-radius:6px;white-space:nowrap;cursor:pointer}
+.stat:hover{background:var(--bg)}
+#cmpModal{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+#cmpModal[hidden]{display:none}
+.cmpBox{background:var(--panel);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.3);width:98vw;height:96vh;display:flex;flex-direction:column;padding:10px 14px}
+.cmpHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px solid var(--line);font-size:13px}
+.cmpBody{flex:1;min-height:0;display:flex;gap:16px;padding-top:8px}
+.cmpCol{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:4px}
+.cmpTtl{font-weight:600;font-size:14px}
+.cmpPlot{flex:1;min-height:0;position:relative}.cmpPlot canvas{position:absolute;inset:0;width:100%;height:100%}
+#cmpTables{flex:0 0 auto;overflow:hidden;font-size:12px}
+#cmpDefBox{position:absolute;left:50%;transform:translateX(-50%);top:46px;width:min(1180px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:12px 18px;font-size:14px;line-height:1.6;z-index:2}
+#cmpDefBox table{border-collapse:collapse;width:100%;margin-top:6px}#cmpDefBox td{padding:4px 10px;border-bottom:1px solid var(--grid);vertical-align:top}#cmpDefBox td:first-child{white-space:nowrap;font-weight:600;color:var(--ink2)}
+.cmpBox{position:relative}
+#cmpTables table{border-collapse:collapse;width:100%;margin:4px 0 10px}
+#cmpTables td,#cmpTables th{padding:1px 5px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+#cmpTables th{color:var(--muted);font-weight:400;white-space:normal;word-break:keep-all;vertical-align:bottom}
+#cmpTables td:first-child,#cmpTables th:first-child{text-align:left}
+#cmpTables .lo{color:#15803d;font-weight:600}#cmpTables .hi{color:#b91c1c;font-weight:600}
+#cSc,#stats{cursor:pointer}
+#clLogin{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center}
+.clBox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:24px 28px;width:min(560px,92vw);box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.clBox .row{display:flex;gap:8px;align-items:center}
+#rangeBox{display:none;gap:4px;align-items:center}
+#rangeBox.on{display:inline-flex}
+#setPanel .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+#setPanel h3{font-size:12px;margin:10px 0 2px;border-top:1px solid var(--line);padding-top:8px}
+#setPanel table{border-collapse:collapse;margin:4px 0}
+#setPanel td{padding:2px 10px 2px 0}
+#loading{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:70;pointer-events:none}
+#loading div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 18px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>シーロメータ比較 <span style="font-weight:400">CS136 / CL31 (データロガー)</span></h1><small class="hint" id="verTxt" title="画面とサーバの Ver.">Ver. 2026-12-10.20</small>
+  <label title="読み込む日数。「最新」は届いたデータの最新日までの日数で、新しいデータが届くと自動で更新。多いほど開くのに時間がかかる">読込 <select autocomplete="off" id="period">
+    <option value="1">最新 1 日</option><option value="2" selected>最新 2 日</option><option value="3">最新 3 日</option><option value="7">最新 7 日</option><option value="14">最新 14 日</option><option value="range">日付を指定…</option></select></label>
+  <span id="rangeBox"><input type="date" id="d0"> 〜 <input type="date" id="d1"> <button id="rangeGo" class="primary">表示</button></span>
+  <label>高度 <select autocomplete="off" id="zmax"><option value="1500">0–1500 ft</option><option value="2500">0–2500 ft</option><option value="5000">0–5000 ft</option><option value="10000">0–10000 ft</option><option value="25000" selected>0–25000 ft</option><option value="auto">全範囲 (機器の上限)</option></select></label>
+  <label title="高度の表示単位">単位 <select autocomplete="off" id="unit"><option value="ft" selected>ft</option><option value="m">m</option></select></label>
+  <label>log₁₀β <input autocomplete="off" type="number" id="cmin" step="0.5" value="-6.5">〜<input autocomplete="off" type="number" id="cmax" step="0.5" value="-3.5"></label>
+  <label title="照合許容: 2 台の電文を同じ時刻とみなす最大の時刻差。0 = 自動 (長い方の出力間隔の半分 + 1 s)">照合 ± <input autocomplete="off" type="number" id="tol" value="0" min="0" step="1">s</label>
+  <label><input autocomplete="off" type="checkbox" id="allLayers"> 第2・3雲底</label>
+  <label title="雲が無いとき (状態 0) のプロファイル中央値から、毎回同じ高さに出る鋭い偽信号を推定して差し引いて表示 (雲底の値は変えない)"><input autocomplete="off" type="checkbox" id="denoise"> 固定ノイズ除去</label>
+  <label title="時間-高度図の最下段にブロワ (窓の送風機) / ブロワヒータの動作を表示"><input autocomplete="off" type="checkbox" id="showBlower" checked> ブロワ</label>
+  <label title="画面に表示する時間の幅。ホイール・Shift+ドラッグで、読み込んだ期間の中を左右に移動できる">表示幅 <select autocomplete="off" id="span"><option value="-1" hidden>ズーム中</option><option value="0">全体</option><option value="1">1 h</option><option value="3">3 h</option><option value="6">6 h</option><option value="12">12 h</option><option value="24" selected>24 h</option></select></label>
+  <input type="checkbox" id="follow" checked hidden>
+  <span class="spacer"></span>
+  <span class="stat" id="rxStat" title="データロガーからの受信状況 (クリックで設定)"><span class="dot" id="rxDot"></span><span id="rxTxt">接続中…</span></span>
+  <button id="setBtn" title="FTP 受信の設定 (ユーザー名・パスワード) と受信状況">設定</button>
+  <button id="xlsBtn" title="比較結果を Excel (.xlsx) で書き出す">Excel 出力</button>
+  <button id="noteBtn" title="メモ (作業記録): 機器の入れ替え・窓清掃などを時間軸に記録する">メモ</button>
+  <button id="themeBtn">テーマ</button>
+</div>
+
+<div class="bar" id="barB"></div>
+<div class="bar" id="barFtp" style="display:none"></div>
+</div>
+
+<main id="app">
+  <div class="col" id="colL">
+    <div class="card g-a"><h2 class="hrow"><span class="chip A">A</span> <span id="ttlA">CS136</span><small id="subA"></small><span class="cbnow" id="cbNowA"></span></h2>
+      <div class="plot"><canvas id="cA"></canvas><div class="empty" id="emptyA">この期間の CS136 のデータはありません</div></div></div>
+    <div class="card g-b"><h2 class="hrow"><span class="chip B">B</span> <span id="ttlB">CL31</span><small id="subB"></small><span class="cbnow" id="cbNowB"></span></h2>
+      <div class="plot"><canvas id="cB"></canvas><div class="empty" id="emptyB">この期間の CL31 のデータはありません</div></div>
+      <div class="legend">
+        <span class="cbar"><span id="cminLbl"></span><canvas id="cbar" width="100" height="9"></canvas><span id="cmaxLbl"></span>sr⁻¹m⁻¹</span>
+        <span>● 第1雲底 ▲ 第2 ■ 第3 ▼ 鉛直視程</span>
+        <span><span class="sw" style="background:repeating-linear-gradient(135deg,var(--nodata) 0 2px,var(--panel) 2px 5px)"></span>欠測</span>
+        <span><span class="sw" style="background:#f6c177"></span>ブロワ <span class="sw" style="background:#e8710a"></span>+ヒータ</span>
+        <span id="stLegend"></span>
+        <span class="hint">ドラッグ: ズーム / ホイール・Shift+ドラッグ: 左右に移動 / ダブルクリック: 解除 / クリック: 時刻固定</span>
+      </div></div>
+    <div class="card g-cb"><h2>雲底高度の比較<small><span style="color:var(--A)">● A</span> <span style="color:var(--B)">◇ B</span> (第1雲底) / ▼ 鉛直視程</small></h2>
+      <div class="plot"><canvas id="cCb"></canvas></div></div>
+    <div class="card g-df"><h2>第1雲底の差 A − B<small id="dfSub">両方が雲底を検出した照合ペア</small></h2>
+      <div class="plot"><canvas id="cDf"></canvas></div></div>
+  </div>
+  <div class="col" id="colR">
+    <div class="card g-prof"><h2>後方散乱プロファイル<small id="profTime">—</small></h2>
+      <div class="plot"><canvas id="cProf"></canvas></div>
+      <div class="legend"><span><span class="sw" style="background:var(--A)"></span>A</span><span><span class="sw" style="background:var(--B)"></span>B</span><span class="hint">カーソル / 固定時刻に最も近い電文</span></div></div>
+    <div class="card g-res"><h2>比較結果<small>表示範囲内 / 第1雲底 (横 B・縦 A)<span id="scHint"></span></small></h2>
+      <div class="resbody"><div class="plot"><canvas id="cSc"></canvas></div><div id="stats"></div></div></div>
+  </div>
+</main>
+<div id="cmpModal" hidden><div class="cmpBox">
+  <div class="cmpHead"><b style="font-size:14px">比較の詳細</b>
+    <span class="hint" id="cmpInfo"></span><label title="一致の基準: 2 台の第1雲底の差がこの範囲内なら「一致」とみなす (画面上の段の「一致の基準」と同じ設定)"><b>一致の基準 ±</b> <input type="number" id="cmpTol" min="0" step="10" style="width:64px"> <span id="cmpTolU">ft</span></label>
+    <span class="spacer"></span><button id="cmpDefBtn">指標の定義</button><button id="cmpClose">閉じる (Esc)</button></div>
+  <div id="cmpDefBox" hidden></div>
+  <div class="cmpBody">
+    <div class="cmpCol" style="flex:0.8 1 0"><div class="cmpTtl">第1雲底の散布図 <span class="hint">濃いほど多い・赤の破線 = 同じ高さ・緑の帯 = 一致の基準以内</span></div><div class="cmpPlot"><canvas id="cmpSc"></canvas></div></div>
+    <div class="cmpCol" id="cmpRight" style="flex:1.2 1 0"><div class="cmpTtl">差 (A − B) の分布 <span class="hint">同じ層の組 (差 ±1500 ft 以内)。散布図と同じ向き: 左 = A の方が高い、右 = A の方が低い</span></div><div class="cmpPlot" id="cmpHistBox" style="flex:1 1 auto;min-height:170px"><canvas id="cmpHist"></canvas></div>
+      <div id="cmpTables"></div></div>
+  </div></div></div>
+<div id="xlsPanel" class="notePanel" hidden>
+  <div><b>Excel 出力</b> <span class="hint">読み込んだ生データの比較結果を .xlsx で書き出す</span><button id="xlsClose" style="float:right">×</button></div>
+  <div class="row">期間 <input type="datetime-local" id="xlsT0" step="1"> 〜 <input type="datetime-local" id="xlsT1" step="1">
+    <button id="xlsView" title="いま画面に表示している範囲">表示範囲</button><button id="xlsAll" title="読み込んだ全期間">全期間</button></div>
+  <div class="row" style="flex-wrap:wrap;gap:4px 14px">
+    <label><input type="checkbox" id="xlsPairs" checked> 照合ペアの一覧</label>
+    <label><input type="checkbox" id="xlsStats" checked> 統計のまとめ</label>
+    <label title="照合ペアのデータを使う Excel のグラフ (第1雲底の時系列・散布図・差・窓透過率・背景光)"><input type="checkbox" id="xlsChart" checked> グラフ</label>
+    <label><input type="checkbox" id="xlsAllA" checked> A の全電文</label>
+    <label><input type="checkbox" id="xlsAllB" checked> B の全電文</label>
+    <label><input type="checkbox" id="xlsProfA"> A の後方散乱プロファイル</label>
+    <label><input type="checkbox" id="xlsProfB"> B の後方散乱プロファイル</label></div>
+  <div class="hint" id="xlsInfo"></div>
+  <div class="row"><button id="xlsGo" class="primary">書き出す</button><span id="xlsMsg" class="hint"></span></div>
+</div>
+<div id="notePanel" class="notePanel" hidden>
+  <div><b>メモ (作業記録)</b> <span class="hint">機器の入れ替え・窓清掃などを時間軸に縦線で表示。この画面を見ている全員で共有</span>
+    <button id="noteClose" style="float:right">×</button></div>
+  <div class="row" style="margin:4px 0">グラフ上の表示 <select id="noteMode" title="メモの縦線と印の表示。印や縦線にカーソルを合わせると内容が出ます">
+    <option value="mark" selected>縦線と ▼ 印だけ (内容はカーソルで)</option><option value="text">縦線と内容 (短く)</option><option value="off">表示しない</option></select></div>
+  <div class="row"><input autocomplete="off" type="datetime-local" id="noteT" step="1" title="時刻 (初期値: クリックで固定した時刻、無ければ最新の電文)">
+    <input autocomplete="off" id="noteTx" placeholder="例: CL31 研修用 → 貸出器に入れ替え" style="flex:1" maxlength="200">
+    <button id="noteAdd" class="primary">追加</button></div>
+  <div id="noteList"></div>
+</div>
+<div id="setPanel" class="notePanel" hidden>
+  <div><b>設定・受信状況</b><button id="setClose" style="float:right">×</button></div>
+  <h3>データロガーからの受信</h3>
+  <table id="rxTable"></table>
+  <div class="hint" id="rxDirs"></div>
+  <div id="ftpBox">
+  <h3>FTP 受信の設定 <span class="hint" style="font-weight:400">データロガー (キャンベル) 側の設定と同じにする</span></h3>
+  <div class="row"><label>ユーザー名 <input id="ftpUser" style="width:130px" autocomplete="off"></label>
+    <label title="空欄のまま保存すると、今のパスワードのまま">パスワード <input id="ftpPass" type="password" style="width:130px" placeholder="変更しないときは空欄" autocomplete="new-password"></label>
+    <label><input type="checkbox" id="ftpShow"> 表示</label></div>
+  <div class="row"><label title="通常は 21。変えたときは、この PC のファイアウォールでそのポートを開ける必要がある">ポート <input id="ftpPort" type="number" min="1" max="65535" style="width:70px"></label>
+    <label><input type="checkbox" id="ftpOn"> 受信する</label>
+    <button id="ftpSave" class="primary">保存</button></div>
+  <div class="hint" id="ftpTxt"></div>
+  <div class="hint" style="margin-top:6px">データロガーの送信先: この PC の IP アドレス・上のポート・ユーザー名・パスワード。パッシブ (50000–50009 番) とアクティブのどちらでも受信できます。</div>
+  </div>
+  <div id="cloudBox">
+  <h3>クラウド公開 (Supabase) <span class="hint" style="font-weight:400">日ごとのデータを Supabase に送り、GitHub Pages の画面で見られるようにする</span></h3>
+  <div class="row"><label>Project URL <input id="clUrl" style="width:300px" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+    <label>バケット <input id="clBucket" style="width:90px" autocomplete="off"></label></div>
+  <div class="row"><label title="service_role / secret の鍵。空欄のまま保存すると今の鍵のまま">送信用の鍵 <input id="clKey" type="password" style="width:300px" placeholder="変更しないときは空欄" autocomplete="new-password"></label>
+    <label><input type="checkbox" id="clOn"> 送る</label>
+    <button id="clSave" class="primary">保存</button><button id="clResend" title="送った記録を消して、全部の日を送り直す">全部送り直す</button></div>
+  <div class="hint" id="clTxt"></div>
+  </div>
+</div>
+<div id="loading"><div id="loadingTxt">読み込み中…</div></div>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script src="config.js" onerror="this.remove()"></script>
+<script>
+"use strict";
+// ======================================================================
+//  電文仕様 (viewer/template.html と同じ)
+const SAMPLES = {"1":[107,10,770],"2":[108,20,385],"3":[109,5,1500],"4":[110,5,770],"5":[111,null,0],"0":[112,5,2048]};
+const STATUS_TEXT = {"0":"有意な後方散乱なし","1":"雲底 1 層","2":"雲底 2 層","3":"雲底 3 層",
+  "4":"全遮蔽 (鉛直視程)","5":"部分遮蔽・透過","/":"欠測/疑義"};
+const STATUS_COLOR = {"0":"#d5dae1","1":"#9cc7f5","2":"#4f8fe0","3":"#1f4f9e","4":"#9b6bd6","5":"#e3a33b","/":"#d64545"};
+const LOG_MIN = -8, LOG_MAX = -2, SOH="\x01", EOT="\x04";
+// CRC-16 (0x1021): 表を使って 1 文字ずつ計算する (1 ビットずつより 5 倍以上速い。何日分も読み込むときの待ち時間の大半がここだった)
+const CRC_T = (()=>{ const t = new Uint16Array(256); for (let n=0;n<256;n++){ let c = n<<8; for (let j=0;j<8;j++) c = (c&0x8000) ? ((c<<1)^0x1021)&0xFFFF : (c<<1)&0xFFFF; t[n] = c; } return t; })();
+function crc16(str){ let crc=0xFFFF; for (let i=0;i<str.length;i++) crc = ((crc<<8)&0xFFFF) ^ CRC_T[((crc>>8) ^ str.charCodeAt(i)) & 0xFF]; return crc ^ 0xFFFF; }
+function quant(v, scale){ if (v<=0) return 0; const lb=Math.log10(v*1e-8*100/(scale||100));
+  return Math.max(1, Math.min(255, Math.round((lb-LOG_MIN)/(LOG_MAX-LOG_MIN)*254)+1)); }
+const pad = n => String(n).padStart(2,"0");
+function nowLocalAsUTC(){ const n=new Date(); return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate(),n.getHours(),n.getMinutes(),n.getSeconds()); }
+function fmtT(ms, sec){ const d=new Date(ms); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`+(sec?`:${pad(d.getUTCSeconds())}`:""); }
+function fmtHM(ms){ const d=new Date(ms); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; }
+function ymd(ms){ const d=new Date(ms); return `${d.getUTCFullYear()}${pad(d.getUTCMonth()+1)}${pad(d.getUTCDate())}`; }
+function parseFrame(body, crcHex, ts){
+  const L = body.slice(0,-1).split("\r\n"); const hdr = L[0].replace("\x02","");
+  const r = {t:ts, id:hdr[2], os:+hdr.slice(3,6), type:hdr[6], code:hdr[7], crc: crc16(body)===parseInt(crcHex,16)};
+  if (r.type === "1") L.splice(2,0,"");
+  r.st = L[1][0]; r.wa = L[1][1];
+  const f = L[1].slice(2).trim().split(/\s+/); r.flags = f[3];
+  r.meters = (BigInt("0x"+r.flags) & 0x80n) !== 0n; const hf = r.meters ? 1 : 0.3048;
+  r.h = [0,1,2].map(i => f[i].includes("/") ? -1 : +f[i]*hf);   // 丸めない (ft の電文を m にしても精度を落とさない。比較の正確さのため)
+  r.res = SAMPLES[r.code] ? SAMPLES[r.code][1] : null; r.prof = [];
+  if (r.code !== "5" && L.length >= 5){
+    const p = L[3].trim().split(/\s+/); r.scale=+p[0]; r.res=+p[1]; r.en=+p[3]; r.lt=+p[4]; r.tr=+p[5]; r.ti=+p[6]; r.bl=+p[7];
+    const pl = L[4].trim(); for (let i=0;i+5<=pl.length;i+=5){ let v=parseInt(pl.substr(i,5),16); if (v>=524288) v-=1048576; r.prof.push(v); }
+  }
+  return r;
+}
+function startFromName(name){
+  const m=/(\d{4})(\d{2})(\d{2})[_-]?(\d{2})(\d{2})(\d{2})/.exec(name||""); if (m) return Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]);
+  const d=/(\d{4})(\d{2})(\d{2})/.exec(name||""); return d ? Date.UTC(+d[1],d[2]-1,+d[3]) : null; }
+/** ログ → [{ts, frame}] (受信時刻行が無ければファイル名の日時 + 間隔) */
+function splitLog(text, name, intervalS){
+  const re=/\x01(CL[^\x01]*?\x03)([0-9A-Fa-f]{4})\x04/g, tsRe=/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/g;
+  const t0 = startFromName(name); let k=0, pos=0, m; const out=[];
+  while ((m = re.exec(text))){
+    const pre = text.slice(pos, m.index); pos = re.lastIndex; let ts=null, tm; tsRe.lastIndex=0;
+    while ((tm = tsRe.exec(pre))) ts = Date.UTC(+tm[1],tm[2]-1,+tm[3],+tm[4],+tm[5],+tm[6]);
+    if (ts === null) ts = (t0 ?? Date.UTC(2000,0,1)) + k*intervalS*1000;
+    out.push({ts, body:m[1], crc:m[2], frame:m[0]}); k++;
+  }
+  return out;
+}
+
+// ======================================================================
+//  機器スロット (A / B)
+// ======================================================================
+const $ = id => document.getElementById(id);
+function newStore(){ return {t:[], st:[], wa:[], h:[], tr:[], bl:[], crc:[], bw:[], en:[], lt:[], ti:[], fl:[], mg:[], res:10, n:0, interval:15, msg:"?", units:"m", qArr:new Uint8Array(0), raw:new Int32Array(0), scl:[], qc:null, art:null}; }
+function mkSlot(key, name){ return {key, name, D:newStore(), source:"", img:null, imgT0:0, imgCols:1}; }
+const S = {A: mkSlot("A","CS136"), B: mkSlot("B","CL31")};
+function devName(sl){ return sl.name; }
+
+
+/** 分解能・点数の異なるプロファイルを、表示中の高度グリッドへ最近傍で並べ替える */
+function regrid(prof, res, toRes, toN){
+  const out = new Array(toN).fill(0);
+  for (let i=0;i<toN;i++){ const k = Math.floor((i+.5)*toRes/res); if (k < prof.length) out[i] = prof[k]; }
+  return out;
+}
+/** 電文 1 つをスロットに追加 */
+function addRecord(sl, r){
+  const D = sl.D;
+  if (!D.t.length || (!D.n && r.prof.length)){
+    D.msg = SAMPLES[r.code] ? SAMPLES[r.code][0] - (r.type==="1"?6:0) : "?"; D.units = r.meters ? "m" : "ft";
+    if (r.prof.length){ D.res = r.res; D.n = r.prof.length; }
+  }
+  const j = D.t.length;
+  if (D.qArr.length < (j+1)*D.n){ const cap=Math.max((j+1)*D.n, D.qArr.length*2, 1024*D.n);
+    const q=new Uint8Array(cap); q.set(D.qArr); D.qArr=q; const w=new Int32Array(cap); w.set(D.raw); D.raw=w;
+    if (D.qc){ const c=new Uint8Array(cap); c.set(D.qc); D.qc=c; } }
+  D.t.push(r.t); D.st.push(r.st); D.wa.push(r.wa); D.h.push(...r.h); D.tr.push(r.tr ?? null); D.bl.push(r.bl ?? null); D.crc.push(r.crc);
+  { const f = parseInt(r.flags.slice(-4),16); D.bw.push((f & 0x4000) ? 2 : (f & 0x8000) ? 1 : 0); }   // ブロワ状態
+  D.scl.push(r.scale || 100);
+  D.en.push(r.en ?? null); D.lt.push(r.lt ?? null); D.ti.push(r.ti ?? null); D.fl.push(r.flags); D.mg.push(SAMPLES[r.code] ? SAMPLES[r.code][0] - (r.type==="1"?6:0) : null);
+  // 途中で電文形式 (分解能・点数) が変わっても、最初の高度グリッドに合わせて取り込む
+  const prof = (r.prof.length && D.n && (r.res !== D.res || r.prof.length !== D.n)) ? regrid(r.prof, r.res, D.res, D.n) : r.prof;
+  if (r.crc) for (let i=0;i<Math.min(D.n, prof.length);i++){ D.qArr[j*D.n+i] = quant(prof[i], r.scale); D.raw[j*D.n+i] = prof[i]; }
+  D.msg = SAMPLES[r.code] ? SAMPLES[r.code][0] - (r.type==="1"?6:0) : D.msg; D.units = r.meters ? "m" : "ft";   // 最新の電文の形式
+  if (D.qc && D.art) qcRow(D, j);
+  return j;
+}
+function sortSlot(sl){
+  const D = sl.D, N = D.t.length; let ok = true; for (let i=1;i<N;i++) if (D.t[i]<D.t[i-1]){ ok=false; break; } if (ok) return;
+  const idx=[...Array(N).keys()].sort((a,b)=>D.t[a]-D.t[b]);
+  ["t","st","wa","tr","bl","crc","bw","scl","en","lt","ti","fl","mg"].forEach(k=>D[k]=idx.map(i=>D[k][i])); D.h = idx.flatMap(i=>D.h.slice(i*3,i*3+3));
+  const q=new Uint8Array(D.qArr.length); idx.forEach((i,j)=>q.set(D.qArr.subarray(i*D.n,(i+1)*D.n), j*D.n)); D.qArr=q;
+  const w=new Int32Array(D.raw.length); idx.forEach((i,j)=>w.set(D.raw.subarray(i*D.n,(i+1)*D.n), j*D.n)); D.raw=w;
+  if (D.qc) buildQc(D);
+}
+
+// ---------------------------------------------------------------- 固定ノイズ除去 (viewer/template.html と同じ方法)
+// 雲が無いとき (状態 0) のプロファイル中央値から ±5 ビンの移動中央値を引いた鋭い成分を偽信号とみなし、各電文から差し引く
+const ART_MIN_BIN = 10, ART_WIN = 5, ART_MAX_REC = 2000;
+function medianOf(a){ const b = Float64Array.from(a).sort(); const n = b.length; return n ? (n % 2 ? b[n>>1] : (b[n/2-1]+b[n/2])/2) : 0; }
+function computeArtifact(D){
+  const n = D.n, rows = [];
+  for (let j = D.t.length-1; j >= 0 && rows.length < ART_MAX_REC; j--) if (D.st[j]==="0" && D.crc[j]) rows.push(j);
+  if (rows.length < 30) return null;
+  const med = new Float64Array(n), col = new Float64Array(rows.length);
+  for (let i=0;i<n;i++){ for (let k=0;k<rows.length;k++) col[k] = D.raw[rows[k]*n+i]; med[i] = medianOf(col); }
+  const art = new Float32Array(n);
+  for (let i=ART_MIN_BIN;i<n;i++){ const w=[]; for (let k=Math.max(0,i-ART_WIN); k<=Math.min(n-1,i+ART_WIN); k++) w.push(med[k]); art[i] = med[i] - medianOf(w); }
+  return {art, count: rows.length};
+}
+function qcRow(D, j){ const n=D.n, sc=D.scl[j]||100; for (let i=0;i<n;i++) D.qc[j*n+i] = D.crc[j] ? quant(D.raw[j*n+i] - D.art[i], sc) : 0; }
+function buildQc(D){
+  if (!D.n) return false;
+  const r = computeArtifact(D); if (!r){ D.qc=null; D.art=null; return false; }
+  D.art = r.art; D.artCount = r.count; D.qc = new Uint8Array(D.qArr.length);
+  for (let j=0;j<D.t.length;j++) qcRow(D, j);
+  return true;
+}
+const qv = D => ($("denoise").checked && D.qc) ? D.qc : D.qArr;
+function updateInterval(sl){ const D=sl.D, N=D.t.length, d=[], old=D.interval; for (let i=Math.max(1,N-400);i<N;i++) d.push(D.t[i]-D.t[i-1]); d.sort((a,b)=>a-b); if (d.length) D.interval=Math.max(1,d[d.length>>1]/1000);
+  // 電文の間隔が変わったら画像を作り直す (古い間隔の画像のままだと、時間軸方向に伸びて欠測の所にデータがあるように見える)
+  if (sl.img && D.interval !== old) buildImage(sl); }
+function loadInto(sl, items, source){
+  sl.D = newStore(); sl.source = source;
+  for (const it of items){ try{ addRecord(sl, parseFrame(it.body, it.crc, it.ts)); }catch(e){} }
+  sortSlot(sl); updateInterval(sl);
+  if ($("denoise").checked) buildQc(sl.D);
+  buildImage(sl); pairsDirty = true;
+  $("sub"+sl.key).textContent = subText(sl);
+}
+function subText(sl){ const D=sl.D; if (!D.t.length) return "";
+  const bad = D.crc.filter(c=>!c).length;
+  return ` ${sl.source} ・ MSG ${D.msg} (${D.n ? D.res+" m × "+D.n : "プロファイルなし"}) ・ ${D.t.length} 電文 ・ ${D.interval} s 間隔${D.units==="ft"?" ・ 電文 ft":""}${bad?` ・ CRC NG ${bad}`:""}${D.foreign?` ・ 別の機器の電文を除外 ${D.foreign}`:""}${($("denoise").checked && D.qc) ? ` ・ 固定ノイズ除去 (雲なし ${D.artCount})` : ""}`; }
+
+// ======================================================================
+//  照合 (A と B の電文を時刻で対応付け)
+// ======================================================================
+let pairs = [], pairsDirty = true;
+function tolMs(){ const v = +$("tol").value; if (v > 0) return v*1000;
+  return Math.max(S.A.D.interval, S.B.D.interval) * 500 + 1000; }
+/** 出力間隔の長い方を基準に、もう一方の最も近い電文を対応させる */
+/** 照合: A と B の電文を 1 対 1 で対応させる。互いに「相手の中で一番近い時刻の電文」になっている組だけを採用する
+ *  (出力間隔が違っても同じ電文を 2 回使わない)。時刻差が「照合 ±」を超える組、CRC NG の電文を含む組は比較しない */
+function computePairs(){
+  pairs = []; const A=S.A.D, B=S.B.D; if (!A.t.length || !B.t.length){ pairsDirty=false; return; }
+  const tol = tolMs();
+  for (let i=0;i<A.t.length;i++){
+    const k = nearest(B, A.t[i]); if (k < 0 || Math.abs(B.t[k]-A.t[i]) > tol) continue;
+    if (nearest(A, B.t[k]) !== i) continue;                    // B[k] にとって A[i] が一番近い電文でなければ使わない
+    if (A.crc[i] && B.crc[k]) pairs.push([i,k]);
+  }
+  pairsDirty = false;
+}
+const cat = st => "123".includes(st) ? "C" : st==="4" ? "V" : st==="/" ? "X" : "N";   // 雲 / 鉛直視程 / 欠測 / なし
+
+// ======================================================================
+//  描画
+// ======================================================================
+let view = {t0:0, t1:1}, hoverT = null, selT = null, userZoom = false, lastSpan = "24", lut = null, brush = null;
+const M = {l:48, r:10, t:5, b:17};
+// ---------------------------------------------------------------- 高度の表示単位 (内部はすべて m)
+let UNIT = "ft";
+const FT = 0.3048;
+const UF = () => UNIT === "ft" ? 1/FT : 1;
+const hv = m => Math.round(m * UF());
+const hs = m => `${hv(m)} ${UNIT}`;
+function hTicks(zmaxM, maxN){
+  const span = zmaxM*UF(), st = [100,200,250,500,1000,2000,2500,5000,10000].find(s=>span/s<=maxN) || 10000;
+  const out=[]; for (let v=0; v<=span+1e-6; v+=st) out.push([v/UF(), v]); return out;
+}
+/** 高度上限: 「全範囲」は 2 台のうち高い方のプロファイル最高高度 */
+function zmaxVal(){ const v = $("zmax").value; if (v !== "auto") return +v / UF();
+  const r = [S.A.D, S.B.D].filter(D=>D.n).map(D=>D.n*D.res); return r.length ? Math.max(...r) : 10000; }
+/** 測定範囲 (プロファイルの最高高度) より上: 背景色 (カラーマップの最小色) で塗り、上限に破線と小さな注記を入れる */
+function shadeAbove(g, x0, wd, yTop, yLim, label, bg){
+  if (yLim <= yTop + 1) return;
+  g.save();
+  if (bg){ g.fillStyle = bg; g.fillRect(x0, yTop, wd, yLim - yTop); }
+  g.strokeStyle = bg ? "rgba(255,255,255,.35)" : css("--muted"); g.setLineDash([4,4]); g.lineWidth = 1;
+  const y = Math.round(yLim) + .5; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + wd, y); g.stroke(); g.setLineDash([]);
+  if (label){ g.font = "10.5px sans-serif"; g.textAlign = "right"; g.fillStyle = bg ? "rgba(255,255,255,.6)" : css("--muted");
+    g.fillText(label, x0 + wd - 4, y - 4); }
+  g.restore();
+}
+function css(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function viridis(t){
+  const c0=[0.2777,0.0054,0.3341],c1=[0.1051,1.4046,1.3846],c2=[-0.3309,0.2148,0.0951],c3=[-4.6342,-5.7991,-19.3324],c4=[6.2283,14.1799,56.6906],c5=[4.7764,-13.7451,-65.3530],c6=[-5.4355,4.6459,26.3124];
+  return [0,1,2].map(k=>Math.max(0,Math.min(1,c0[k]+t*(c1[k]+t*(c2[k]+t*(c3[k]+t*(c4[k]+t*(c5[k]+t*c6[k])))))))*255|0); }
+function buildLut(){
+  const cmin=+$("cmin").value, cmax=+$("cmax").value; lut=new Uint8ClampedArray(1024);
+  for (let q=0;q<256;q++){ const lb = q===0 ? -99 : LOG_MIN+(q-1)/254*(LOG_MAX-LOG_MIN); const c=viridis(Math.max(0,Math.min(1,(lb-cmin)/(cmax-cmin)))); lut.set([c[0],c[1],c[2],255], q*4); }
+  const cb=$("cbar"), g=cb.getContext("2d"); for (let x=0;x<cb.width;x++){ g.fillStyle=`rgb(${viridis(x/(cb.width-1))})`; g.fillRect(x,0,1,cb.height); }
+  $("cminLbl").textContent=`1e${cmin}`; $("cmaxLbl").textContent=`1e${cmax}`;
+}
+function buildImage(sl){
+  const D = sl.D; sl.img = document.createElement("canvas");
+  if (!D.n || !D.t.length){ sl.img.width=sl.img.height=1; sl.imgCols=1; return; }
+  // 画像の幅はブラウザの上限 (約 3 万列) 以内にする。期間が長いときは 1 列に複数の電文をまとめる (列の時間幅 imgDt を広げる)
+  const dt = D.interval*1000, spanT = D.t[D.t.length-1]-D.t[0]; sl.imgT0 = D.t[0];
+  sl.imgDt = Math.max(dt, Math.ceil((spanT + 240*dt) / 29000));
+  sl.imgCols = Math.min(30000, Math.max(Math.round(spanT/sl.imgDt)+2+240, 64));
+  sl.img.width = sl.imgCols; sl.img.height = D.n;
+  sl.building = true; for (let j=0;j<D.t.length;j++) paintColumn(sl, j); sl.building = false;
+}
+function paintColumn(sl, j){
+  const D = sl.D, n = D.n; if (!n || !sl.img) return;
+  const dt = sl.imgDt || D.interval*1000, c = Math.round((D.t[j]-sl.imgT0)/dt);
+  if (c < 0 || c >= sl.imgCols){ if (!sl.building) buildImage(sl); return; }      // 作り直し中は呼び直さない (無限に繰り返さないように)
+  const span = (j+1<D.t.length) ? Math.max(1, Math.min(4, Math.round((D.t[j+1]-D.t[j])/dt))) : 1;
+  const g = sl.img.getContext("2d"), id = g.createImageData(span, n), px = id.data;
+  const Q=qv(D);
+  for (let i=0;i<n;i++){ const o=Q[j*n+i]*4; for (let s=0;s<span;s++){ const p=((n-1-i)*span+s)*4; px[p]=lut[o]; px[p+1]=lut[o+1]; px[p+2]=lut[o+2]; px[p+3]=255; } }
+  g.putImageData(id, c, 0);
+}
+function setup(cv){
+  const dpr=window.devicePixelRatio||1, w=Math.max(10,cv.clientWidth), h=Math.max(10,cv.clientHeight);
+  if (cv.width!==Math.round(w*dpr) || cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
+  const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h); return {g,w,h,pw:w-M.l-M.r};
+}
+const xOf = (t,pw) => M.l + (t-view.t0)/(view.t1-view.t0)*pw;
+const tOf = (x,pw) => view.t0 + (x-M.l)/pw*(view.t1-view.t0);
+function ticks(pw){ const span=view.t1-view.t0, maxN=Math.max(3,Math.floor(pw/70));
+  const step=[1,2,5,10,15,30,60,120,180,360,720].map(m=>m*60000).find(s=>span/s<=maxN) || 1440*60000;
+  const out=[]; for (let t=Math.ceil(view.t0/step)*step; t<=view.t1; t+=step) out.push(t); return out; }
+/** 欠測 (電文なし) の塗り: 斜線の模様にして、状態 0 (灰色) と見分けられるようにする */
+function nodataPat(g){
+  const base = css("--nodata"), dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+  const key = base + dark;
+  if (!nodataPat.c || nodataPat.k !== key){
+    const c = document.createElement("canvas"); c.width = c.height = 8; const x = c.getContext("2d");
+    x.fillStyle = dark ? "#1b2027" : "#f3f5f8"; x.fillRect(0, 0, 8, 8);
+    x.strokeStyle = base; x.lineWidth = 2.2; x.beginPath(); x.moveTo(-2, 10); x.lineTo(10, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.stroke();
+    nodataPat.c = c; nodataPat.k = key;
+  }
+  return g.createPattern(nodataPat.c, "repeat");
+}
+/** 時間軸の目盛りの文字: 0 時は日付 (12/05)、それ以外は時:分 */
+function tickLabel(t){ if (t % 86400000 === 0){ const d = new Date(t); return `${d.getUTCMonth()+1}/${pad(d.getUTCDate())}`; } return fmtHM(t); }
+function xAxis(g, w, h, pw, y0, y1, gridCol){
+  g.font="10.5px sans-serif"; g.textAlign="center"; g.lineWidth=1;
+  for (const t of ticks(pw)){ const x=Math.round(xOf(t,pw))+.5; g.strokeStyle=gridCol||css("--grid"); g.beginPath(); g.moveTo(x,y0); g.lineTo(x,y1); g.stroke();
+    if (x<=w-16 && x>=M.l+10){ g.fillStyle=css("--muted"); g.fillText(tickLabel(t), x, h-4); } }
+}
+function yAxis(g, w, y0, y1, vmin, vmax, fmt, maxN, gridCol){
+  const span=vmax-vmin, st=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000].find(s=>span/s<=maxN) || 5000;
+  g.font="10.5px sans-serif"; g.textAlign="right"; g.lineWidth=1;
+  for (let v=Math.ceil(vmin/st)*st; v<=vmax+1e-9; v+=st){ const y=Math.round(y1-(v-vmin)/span*(y1-y0))+.5;
+    g.strokeStyle=gridCol||css("--grid"); g.beginPath(); g.moveTo(M.l,y); g.lineTo(w-M.r,y); g.stroke(); g.fillStyle=css("--muted"); g.fillText(fmt(v), M.l-5, y+3.5); }
+}
+function marker(g, shape, x, y, r){
+  g.beginPath();
+  if (shape==="o") g.arc(x,y,r,0,Math.PI*2);
+  else if (shape==="^"){ g.moveTo(x,y-r*1.2); g.lineTo(x+r*1.1,y+r*.8); g.lineTo(x-r*1.1,y+r*.8); g.closePath(); }
+  else if (shape==="v"){ g.moveTo(x,y+r*1.2); g.lineTo(x+r*1.1,y-r*.8); g.lineTo(x-r*1.1,y-r*.8); g.closePath(); }
+  else if (shape==="s") g.rect(x-r*.85,y-r*.85,r*1.7,r*1.7);
+  else if (shape==="d"){ g.moveTo(x,y-r*1.3); g.lineTo(x+r*1.1,y); g.lineTo(x,y+r*1.3); g.lineTo(x-r*1.1,y); g.closePath(); }
+  g.fill(); g.stroke();
+}
+function idxRange(D){ const N=D.t.length; if (!N) return [0,-1]; let lo=0,hi=N-1;
+  while (lo<hi){ const m=(lo+hi)>>1; if (D.t[m]<view.t0) lo=m+1; else hi=m; } const a=Math.max(0,lo-1); lo=a; hi=N-1;
+  while (lo<hi){ const m=(lo+hi+1)>>1; if (D.t[m]>view.t1) hi=m-1; else lo=m; } return [a, Math.min(N-1, lo+1)]; }
+function nearest(D, t){ if (!D.t.length) return -1; let lo=0, hi=D.t.length-1;
+  while (hi-lo>1){ const m=(lo+hi)>>1; if (D.t[m]<t) lo=m; else hi=m; } return Math.abs(D.t[lo]-t)<=Math.abs(D.t[hi]-t) ? lo : hi; }
+function cursor(g, pw, y0, y1){
+  g.save();
+  if (selT!==null){ const x=Math.round(xOf(selT,pw))+.5; g.strokeStyle=css("--ink"); g.lineWidth=1.5; g.beginPath(); g.moveTo(x,y0); g.lineTo(x,y1); g.stroke(); }
+  if (hoverT!==null){ const x=Math.round(xOf(hoverT,pw))+.5; g.strokeStyle=css("--ink2"); g.setLineDash([3,3]); g.lineWidth=1; g.beginPath(); g.moveTo(x,y0); g.lineTo(x,y1); g.stroke(); }
+  g.restore();
+}
+function drawTH(sl){
+  const cv=$("c"+sl.key), D=sl.D; const {g,w,h,pw}=setup(cv);
+  $("empty"+sl.key).style.display = D.t.length ? "none" : "flex";
+  const band=15, ph=h-M.t-M.b-band-2, zmax=zmaxVal(), yOf=z=>M.t+ph-z/zmax*ph;
+  g.fillStyle=nodataPat(g); g.fillRect(M.l,M.t,pw,ph);
+  if (!D.t.length) return;
+  if (D.n && sl.img){
+    const dt=sl.imgDt || D.interval*1000, rows=Math.min(D.n, zmax/D.res);
+    g.save(); g.beginPath(); g.rect(M.l,M.t,pw,ph); g.clip(); g.imageSmoothingEnabled=false;
+    g.drawImage(sl.img, (view.t0-sl.imgT0)/dt, D.n-rows, (view.t1-view.t0)/dt, rows, M.l, yOf(rows*D.res), pw, rows*D.res/zmax*ph); g.restore();
+  }
+  if (D.n && D.n*D.res < zmax) shadeAbove(g, M.l, pw, M.t, yOf(D.n*D.res), `測定上限 ${hs(D.n*D.res)} (MSG ${D.msg})`, `rgb(${lut[0]},${lut[1]},${lut[2]})`);
+  yAxis(g, w, M.t, M.t+ph, 0, zmax*UF(), v=>v+" "+UNIT, Math.max(2,Math.floor(ph/40)), "rgba(255,255,255,.16)");
+  xAxis(g, w, h, pw, M.t, M.t+ph, "rgba(255,255,255,.12)");
+  const [a,b]=idxRange(D), step=Math.max(1,Math.floor((b-a+1)/(pw*1.5))), r=ph<160?1.9:2.3;
+  g.lineWidth=1; g.strokeStyle="#111";
+  for (let j=a;j<=b;j+=step){ const x=xOf(D.t[j],pw), st=D.st[j];
+    if ("123".includes(st)){ g.fillStyle="#fff"; ["o","^","s"].forEach((sh,k)=>{ const z=D.h[j*3+k]; if (z>=0&&z<=zmax) marker(g,sh,x,yOf(z),r); }); }
+    else if (st==="4"){ g.fillStyle="#ff5c8a"; const z=D.h[j*3]; if (z>=0&&z<=zmax) marker(g,"v",x,yOf(z),r); }
+  }
+  const sy=M.t+ph+2, gap=D.interval*2500;
+  for (let j=a;j<=b;j++){ const x0=xOf(D.t[j],pw); const x1=(j+1<D.t.length && D.t[j+1]-D.t[j]<gap) ? xOf(D.t[j+1],pw) : x0+Math.max(1,pw*D.interval*1000/(view.t1-view.t0));
+    g.fillStyle=STATUS_COLOR[D.st[j]]||"#999"; g.fillRect(x0,sy,Math.max(1,x1-x0+.5),6);
+    if (D.wa[j]!=="0"){ g.fillStyle=D.wa[j]==="A"?"#d64545":"#e3a33b"; g.fillRect(x0,sy+7,Math.max(1,x1-x0+.5),3); }
+    if (D.bw[j] && $("showBlower").checked){ g.fillStyle = D.bw[j]===2 ? "#e8710a" : "#f6c177"; g.fillRect(x0,sy+11,Math.max(1,x1-x0+.5),3); } }
+  cursor(g, pw, M.t, M.t+ph+band);
+  if (brush && brush.cv===cv){ g.fillStyle="rgba(37,99,235,.18)"; g.fillRect(Math.min(brush.x0,brush.x1), M.t, Math.abs(brush.x1-brush.x0), ph); }
+}
+/** A は塗りつぶし、B は中抜き (線のみ) で描き分ける */
+function mk(sl, x, y, r, shape){
+  const col = css("--"+sl.key);
+  if (sl.key === "A"){ g_ctx.fillStyle = col; g_ctx.strokeStyle = "rgba(0,0,0,.3)"; g_ctx.lineWidth = .5; marker(g_ctx, shape, x, y, r); }
+  else { g_ctx.fillStyle = "rgba(0,0,0,0)"; g_ctx.strokeStyle = col; g_ctx.lineWidth = 1; marker(g_ctx, shape==="o" ? "d" : shape, x, y, r+.6); }
+}
+let g_ctx = null;
+/** 見出し右端: 現在 (最新・固定時刻) またはカーソル位置の雲底を 第1〜第4層 で表示 */
+function cbNowHtml(st, h, t, label){
+  const sym = ["●","▲","■","◆"];
+  let html = `<span class="tm">${label ? label+" " : ""}${fmtT(t,true).slice(11)}</span>`;
+  if (st === "4"){
+    html += `<span class="ly vv">▼ 鉛直視程 <b>${h[0]>=0 ? hs(h[0]) : "—"}</b></span>`;
+    html += `<span class="ly off">最高信号 ${h[1]>=0 ? hs(h[1]) : "—"}</span>`;
+    return html;
+  }
+  for (let k=0;k<4;k++){
+    const z = k<3 && "123".includes(st) ? h[k] : -1;
+    html += z>=0 ? `<span class="ly">${sym[k]} 第${k+1}層 <b>${hs(z)}</b></span>`
+                 : `<span class="ly off"${k===3?' title="CL31 互換電文 (Message 1/2) の雲底は 3 層まで"':''}>${sym[k]} 第${k+1}層 —</span>`;
+  }
+  if (st === "/") html += `<span class="ly off">欠測</span>`;
+  return html;
+}
+function drawCb(){
+  const {g,w,h,pw}=setup($("cCb")); g_ctx = g; const ph=h-M.t-M.b, zmax=zmaxVal(), yOf=z=>M.t+ph-z/zmax*ph;
+  yAxis(g, w, M.t, M.t+ph, 0, zmax*UF(), v=>v+" "+UNIT, Math.max(2,Math.floor(ph/32))); xAxis(g, w, h, pw, M.t, M.t+ph);
+  const all = $("allLayers").checked;
+  for (const sl of [S.A, S.B]){   // A: 塗り丸, B: 中抜きの菱形を上に
+    const D=sl.D; if (!D.t.length) continue; const col=css("--"+sl.key), [a,b]=idxRange(D);
+    const step=Math.max(1,Math.floor((b-a+1)/(pw*1.5)));
+    for (let j=a;j<=b;j+=step){ const st=D.st[j], x=xOf(D.t[j],pw);
+      if ("123".includes(st)){ for (let k=0;k<(all?3:1);k++){ const z=D.h[j*3+k]; if (z<0||z>zmax) continue;
+          g.globalAlpha = k ? .45 : 1; mk(sl, x, yOf(z), k?1.8:2.5, "o"); } g.globalAlpha=1; }
+      else if (st==="4"){ const z=D.h[j*3]; if (z>=0&&z<=zmax) mk(sl, x, yOf(z), 2.4, "v"); }
+    }
+  }
+  cursor(g, pw, M.t, M.t+ph);
+}
+function pairDiffs(){
+  const A=S.A.D, B=S.B.D, out=[];
+  for (const [i,k] of pairs){ const t=A.t[i]; if (t<view.t0||t>view.t1) continue;
+    if ("123".includes(A.st[i]) && "123".includes(B.st[k])) out.push([t, A.h[i*3], B.h[k*3]]); }
+  return out;
+}
+function drawDf(diffs){
+  const {g,w,h,pw}=setup($("cDf")); const ph=h-M.t-M.b;
+  const ds = diffs.map(d=>(d[1]-d[2])*UF()).sort((a,b)=>a-b);
+  let lim = ds.length ? Math.max(Math.abs(ds[Math.floor(ds.length*.02)]), Math.abs(ds[Math.floor(ds.length*.98)-0 >= ds.length ? ds.length-1 : Math.floor(ds.length*.98)])) : 100;
+  lim = Math.max(lim*1.1, +$("dTol").value*2, 50);
+  lim = [50,100,200,300,500,1000,2000,5000].find(v=>v>=lim) || 5000;
+  const yOf=v=>M.t+ph/2 - v/lim*(ph/2);
+  yAxis(g, w, M.t, M.t+ph, -lim, lim, v=>(v>0?"+":"")+v+" "+UNIT, Math.max(4,Math.floor(ph/14))); xAxis(g, w, h, pw, M.t, M.t+ph);
+  g.strokeStyle=css("--ink2"); g.lineWidth=1; g.beginPath(); g.moveTo(M.l, Math.round(yOf(0))+.5); g.lineTo(w-M.r, Math.round(yOf(0))+.5); g.stroke();
+  const tol=+$("dTol").value; g.fillStyle="rgba(22,163,74,.10)"; g.fillRect(M.l, yOf(tol), pw, yOf(-tol)-yOf(tol));
+  g.fillStyle=css("--ink2");
+  for (const [t,ha,hb] of diffs){ const d=(ha-hb)*UF(); const y=yOf(Math.max(-lim,Math.min(lim,d))); g.fillRect(xOf(t,pw)-1, y-1, 2.2, 2.2); }
+  cursor(g, pw, M.t, M.t+ph);
+}
+function drawSc(diffs){ const r = scatterPlot($("cSc"), diffs, false);
+  $("scHint") && ($("scHint").innerHTML = ` <b>クリックで詳細</b>`); }
+/** 第1雲底の散布図 (横 B・縦 A)。重なりを濃さで、点線の上下の件数を数字で表す。big: 詳細画面用 (大きい文字・機器名) */
+function scatterPlot(cv, diffs, big){
+  const dpr=window.devicePixelRatio||1, w=Math.max(10,cv.clientWidth), h=Math.max(10,cv.clientHeight);
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+  const fs = big ? 14 : 10.5, L = big ? 66 : 46, R=16, T=6, B = big ? 36 : 20, side=Math.max(20, Math.min(w-L-R, h-T-B)), zmax=zmaxVal();
+  const x0=L+((w-L-R)-side)/2, xOf=v=>x0+v/zmax*side, yOf=v=>T+side-v/zmax*side;
+  g.font=`${fs}px sans-serif`; g.lineWidth=1;
+  for (const [v, lbl] of hTicks(zmax, Math.max(2,Math.floor(side/45)))){ g.strokeStyle=css("--grid");
+    g.beginPath(); g.moveTo(x0, Math.round(yOf(v))+.5); g.lineTo(x0+side, Math.round(yOf(v))+.5); g.stroke();
+    g.beginPath(); g.moveTo(Math.round(xOf(v))+.5, T); g.lineTo(Math.round(xOf(v))+.5, T+side); g.stroke();
+    g.fillStyle=css("--muted"); g.textAlign="right"; g.fillText(lbl, x0-4, yOf(v)+3.5); g.textAlign="center"; if (v>0) g.fillText(lbl, xOf(v), T+side+fs+2); }
+  // 許容幅 (差のグラフの緑帯と同じ): A − B が ±許容幅 以内の帯
+  const tolM = (+$("dTol").value || 0) / UF();
+  g.save(); g.beginPath(); g.rect(x0, T, side, side); g.clip();
+  g.fillStyle = "rgba(22,163,74,.12)"; g.beginPath();
+  g.moveTo(xOf(0), yOf(tolM)); g.lineTo(xOf(zmax), yOf(zmax + tolM)); g.lineTo(xOf(zmax), yOf(zmax - tolM)); g.lineTo(xOf(0), yOf(-tolM)); g.closePath(); g.fill();
+  g.restore();
+  // 点の重なりが分かるように、マス目ごとの件数を濃さで表す (重なっているほど濃い)
+  const NB = Math.max(8, Math.floor(side / 4)), cell = side / NB, grid = new Uint32Array(NB * NB);
+  let hi = 0, lo = 0, mid = 0, hiB = 0, loB = 0;       // hi / lo: 点線より上 / 下 (差が少しでもあれば数える)、hiB / loB: そのうち許容幅を超えた組
+  for (const [,ha,hb] of diffs){
+    const d = ha - hb; if (d > 0) hi++; else if (d < 0) lo++; else mid++;
+    if (d > tolM) hiB++; else if (d < -tolM) loB++;
+    if (ha>zmax||hb>zmax||ha<0||hb<0) continue;
+    const cx = Math.min(NB-1, Math.floor(hb/zmax*NB)), cy = Math.min(NB-1, Math.floor(ha/zmax*NB)); grid[cy*NB+cx]++; }
+  let mx = 1; for (const c of grid) if (c > mx) mx = c; const lm = Math.log(1 + mx);
+  g.fillStyle = css("--A");
+  for (let cy=0; cy<NB; cy++) for (let cx=0; cx<NB; cx++){ const c = grid[cy*NB+cx]; if (!c) continue;
+    g.globalAlpha = .18 + .82 * Math.log(1 + c) / lm; g.fillRect(x0 + cx*cell, T + side - (cy+1)*cell, Math.max(1.5, cell), Math.max(1.5, cell)); }
+  g.globalAlpha=1;
+  // 中央線 (A = B): 赤。点の上に描いて、どちらに寄っているか見やすくする
+  g.strokeStyle = "#dc2626"; g.lineWidth = big ? 2 : 1.5; g.setLineDash([6,4]); g.beginPath(); g.moveTo(xOf(0),yOf(0)); g.lineTo(xOf(zmax),yOf(zmax)); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+  const n = diffs.length, pc = v => n ? ` (${Math.round(v/n*100)}%)` : "";
+  const label = (txt, x, y, al) => { g.font = `bold ${fs+1}px sans-serif`; g.textAlign = al; const tw = g.measureText(txt).width;
+    g.fillStyle = css("--panel"); g.globalAlpha = .85; g.fillRect(al === "left" ? x - 2 : x - tw - 2, y - fs - 1, tw + 4, fs + 4); g.globalAlpha = 1;
+    g.fillStyle = css("--ink"); g.fillText(txt, x, y); };
+  const nA = devName(S.A), nB = devName(S.B);
+  const tl = $("dTol").value;
+  label(big ? `${nA} の方が高い ${hi}${pc(hi)}　うち ${tl} ${UNIT} 超 ${hiB}` : `A高 ${hi}${pc(hi)}`, x0 + 4, T + fs*2 + 4, "left");                  // 左上 (点線より上) = A の方が高い
+  label(big ? `${nA} の方が低い ${lo}${pc(lo)}　うち ${tl} ${UNIT} 超 ${loB}` : `A低 ${lo}${pc(lo)}`, x0 + side - 3, T + side - fs - 8, "right");     // 右下 (点線より下) = A の方が低い
+  g.font = `${fs}px sans-serif`; g.fillStyle=css("--muted"); g.textAlign="left"; g.fillText(big ? `縦: A ${nA} [${UNIT}]` : `A [${UNIT}]`, x0+3, T+fs);
+  g.textAlign="right"; g.fillText(big ? `横: B ${nB} [${UNIT}]` : `B [${UNIT}]`, x0+side-2, big ? T+side+fs*2+8 : T+side-4);
+  return {hi, lo, mid, hiB, loB, n, pc};
+}
+
+// ======================================================================
+//  比較の指標 (画面右下の表・詳細画面で共通)。対象は常に「画面の表示範囲」内で、2 台の電文がそろった組 (照合ペア) だけ
+//   - 照合ペア: 時刻差が「照合 ±」以内の A・B の電文の組 (どちらかしか無い時刻、CRC NG の電文は比較しない)
+//   - 検出の一致: 雲 / 鉛直視程 / なし の判定が同じ組の割合 (どちらかが欠測 (状態 /) の組は除く)
+//   - 第1雲底の比較: 2 台とも雲を検出した組。差 = A − B
+//       偏り = 差の中央値・平均、MAE = |差| の平均、RMSE = 差の 2 乗平均の平方根
+//       一致率 = |差| ≤ 一致の基準 の割合、高い / 低い = 差 > 0 / 差 < 0 の組 (散布図の点線より上 / 下)
+//       同じ層 = |差| ≤ 1500 ft (500 m)。それより大きい組は、片方が別の高さの層を拾った組とみなす
+// ======================================================================
+function metricsOf(d){        // d: 差 (表示単位) の配列
+  const n = d.length, tol = +$("dTol").value || 0;
+  if (!n) return {n:0, med:NaN, mean:NaN, mae:NaN, rmse:NaN, agree:NaN, hi:0, lo:0, eq:0, hiB:0, loB:0};
+  const sd = [...d].sort((a,b)=>a-b), med = n % 2 ? sd[n>>1] : (sd[n/2-1] + sd[n/2]) / 2;
+  let sum = 0, sa = 0, s2 = 0, hi = 0, lo = 0, hiB = 0, loB = 0, ok = 0;
+  for (const v of d){ sum += v; sa += Math.abs(v); s2 += v*v; if (v > 0) hi++; else if (v < 0) lo++; if (v > tol) hiB++; else if (v < -tol) loB++; if (Math.abs(v) <= tol) ok++; }
+  return {n, med, mean: sum/n, mae: sa/n, rmse: Math.sqrt(s2/n), agree: ok/n*100, hi, lo, eq: n-hi-lo, hiB, loB, tol};
+}
+function stats(diffs){
+  const A=S.A.D, B=S.B.D;
+  const cnt = sl => { const D=sl.D, [a,b]=idxRange(D); let n=0, bad=0, miss=0; for (let j=a;j<=b;j++){ if (D.t[j]<view.t0||D.t[j]>view.t1) continue; n++; if (!D.crc[j]) bad++; if (D.st[j]==="/") miss++; } return {n,bad,miss}; };
+  const ca=cnt(S.A), cb=cnt(S.B);
+  // 分割表 (照合ペアのうち、どちらも欠測でない組)
+  const C={}; ["C","V","N"].forEach(x=>["C","V","N"].forEach(y=>C[x+y]=0)); let np=0, npAll=0;
+  for (const [i,k] of pairs){ const t=A.t[i]; if (t<view.t0||t>view.t1) continue; npAll++; const x=cat(A.st[i]), y=cat(B.st[k]); if (x==="X"||y==="X") continue; C[x+y]++; np++; }
+  const agreeDet = np ? (C.CC+C.VV+C.NN)/np*100 : NaN;
+  const m = metricsOf(diffs.map(d=>(d[1]-d[2])*UF()));
+  let r=NaN; const n = diffs.length; if (n>2){ const xa=diffs.map(d=>d[1]), xb=diffs.map(d=>d[2]); const ma=xa.reduce((s,v)=>s+v,0)/n, mb=xb.reduce((s,v)=>s+v,0)/n;
+    let sab=0,saa=0,sbb=0; for (let i=0;i<n;i++){ sab+=(xa[i]-ma)*(xb[i]-mb); saa+=(xa[i]-ma)**2; sbb+=(xb[i]-mb)**2; } r = sab/Math.sqrt(saa*sbb); }
+  const f = (v,d=0) => isNaN(v) ? "—" : v.toFixed(d), sg = v => isNaN(v) ? "—" : (v > 0 ? "+" : "") + v.toFixed(0), pc = v => m.n ? ` (${Math.round(v/m.n*100)}%)` : "";
+  const nA=devName(S.A), nB=devName(S.B), U=UNIT;
+  $("stats").innerHTML = `<table>
+   <tr><th></th><th title="${nA}"><span class="chip A">A</span></th><th colspan="2" title="${nB}"><span class="chip B">B</span></th></tr>
+   <tr><td title="表示範囲内の電文数 (CRC NG / 欠測 (状態 /) の数)">電文 (NG/欠測)</td><td>${ca.n} (${ca.bad}/${ca.miss})</td><td colspan="2">${cb.n} (${cb.bad}/${cb.miss})</td></tr>
+   <tr><td colspan="4" class="sec">検出の一致 ${f(agreeDet,1)} %<span class="hint" style="font-weight:400"> 照合 ${npAll} 組 (±${(tolMs()/1000).toFixed(0)} s)</span></td></tr>
+   <tr><th>A ＼ B</th><th>雲</th><th>VV</th><th>なし</th></tr>
+   <tr><td>雲</td><td><b>${C.CC}</b></td><td>${C.CV}</td><td>${C.CN}</td></tr>
+   <tr><td>VV</td><td>${C.VC}</td><td><b>${C.VV}</b></td><td>${C.VN}</td></tr>
+   <tr><td>なし</td><td>${C.NC}</td><td>${C.NV}</td><td><b>${C.NN}</b></td></tr>
+   <tr><td colspan="4" class="sec">第1雲底 A − B<span class="hint" style="font-weight:400"> 両方が雲 ${m.n} 組</span></td></tr>
+   <tr><td title="差の中央値 / 平均 (マイナス = A の方が低い)">偏り 中央値/平均</td><td colspan="3">${sg(m.med)} / ${sg(m.mean)} ${U}</td></tr>
+   <tr><td title="|差| の平均 / 差の 2 乗平均の平方根">MAE / RMSE</td><td colspan="3">${f(m.mae)} / ${f(m.rmse)} ${U}</td></tr>
+   <tr><td title="|差| が一致の基準以内の組の割合">一致率 ±${m.tol || 0}${U}</td><td colspan="3"><b>${f(m.agree,1)} %</b></td></tr>
+   <tr><td title="差 > 0 / 差 < 0 の組 (散布図の点線より上 / 下)">A が高い/低い</td><td colspan="3"><span style="color:#b91c1c">${m.hi}${pc(m.hi)}</span> / <span style="color:#15803d">${m.lo}${pc(m.lo)}</span></td></tr>
+   <tr><td title="そのうち、差が一致の基準を超えた組">うち基準超</td><td colspan="3"><span style="color:#b91c1c">${m.hiB}</span> / <span style="color:#15803d">${m.loB}</span></td></tr>
+   <tr><td>相関 r</td><td colspan="3">${f(r,3)}</td></tr>
+  </table>`;
+}
+function drawProf(){
+  const cv=$("cProf"); const dpr=window.devicePixelRatio||1, w=Math.max(10,cv.clientWidth), h=Math.max(10,cv.clientHeight);
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+  const L=46, R=8, T=6, B=28, pw=w-L-R, ph=h-T-B, zmax=zmaxVal(), xmin=-8, xmax=-2;
+  const xOf=lb=>L+(lb-xmin)/(xmax-xmin)*pw, yOf=z=>T+ph-z/zmax*ph;
+  g.font="10.5px sans-serif"; g.strokeStyle=css("--grid"); g.lineWidth=1; g.fillStyle=css("--muted"); g.textAlign="center";
+  for (let lb=xmin;lb<=xmax;lb++){ const x=Math.round(xOf(lb))+.5; g.beginPath(); g.moveTo(x,T); g.lineTo(x,T+ph); g.stroke(); if (lb%2===0) g.fillText("1e"+lb,x,T+ph+12); }
+  g.fillText("β [sr⁻¹ m⁻¹]", L+pw/2, h-3); g.textAlign="right";
+  for (const [z, v] of hTicks(zmax, Math.max(2,Math.floor(ph/40)))){ const y=Math.round(yOf(z))+.5; g.beginPath(); g.moveTo(L,y); g.lineTo(L+pw,y); g.stroke(); g.fillText(v+" "+UNIT,L-5,y+3.5); }
+  { const r=[S.A.D,S.B.D].filter(D=>D.n).map(D=>D.n*D.res); if (r.length && Math.min(...r) < zmax) shadeAbove(g, L, pw, T, yOf(Math.max(...r)), `測定上限 ${hs(Math.max(...r))}`); }
+  const t = hoverT ?? selT ?? Math.max(S.A.D.t.at(-1) ?? -Infinity, S.B.D.t.at(-1) ?? -Infinity);
+  if (!isFinite(t)){ $("profTime").textContent="—"; return; }
+  const labels=[], times=[];
+  for (const sl of [S.B, S.A]){ const D=sl.D; if (!D.t.length || !D.n) continue; const j=nearest(D,t); if (Math.abs(D.t[j]-t) > Math.max(D.interval*1500, 5000)) continue;
+    times.push(`${sl.key} ${fmtT(D.t[j],true).slice(11)}`);
+    const col=css("--"+sl.key); g.strokeStyle=col; g.lineWidth=1.3; g.beginPath(); let pen=false;
+    const Q=qv(D);
+    for (let i=0;i<D.n;i++){ const z=(i+.5)*D.res; if (z>zmax) break; const q=Q[j*D.n+i]; const lb=q===0?xmin:LOG_MIN+(q-1)/254*(LOG_MAX-LOG_MIN);
+      const x=xOf(lb), y=yOf(z); if (!pen) g.moveTo(x,y); else g.lineTo(x,y); pen=true; }
+    g.stroke();
+    const st0=D.st[j];
+    for (let k=0;k<3;k++){ const z=D.h[j*3+k]; if (z<0||z>zmax||!("1234".includes(st0))) continue; if (st0==="4" && k>0) continue;
+      const y=Math.round(yOf(z))+.5; g.setLineDash([4,3]); g.beginPath(); g.moveTo(L,y); g.lineTo(L+pw,y); g.stroke(); g.setLineDash([]);
+      labels.push([`${sl.key} ${st0==="4"?"VV":"雲底"+(k+1)} ${hs(z)}`, y, col]); }
+  }
+  $("profTime").textContent = `${fmtT(t).slice(0,10)} ${times.join(" / ")}`;
+  g.font="600 11px sans-serif"; g.textAlign="right"; g.textBaseline="middle"; let last=-1e9;
+  labels.sort((a,b)=>a[1]-b[1]).forEach(([s,y,col])=>{ let ly=Math.max(T+7,y-9); if (ly-last<15) ly=last+15; last=ly;
+    const tw=g.measureText(s).width, x=L+pw-3; g.fillStyle=css("--panel"); g.globalAlpha=.9; g.fillRect(x-tw-5,ly-7,tw+8,14); g.globalAlpha=1;
+    g.strokeStyle=col; g.lineWidth=1; g.strokeRect(x-tw-5+.5,ly-7+.5,tw+7,13); g.fillStyle=col; g.fillText(s,x,ly); });
+  g.textBaseline="alphabetic";
+}
+let queued=false;
+function drawAll(){ if (queued) return; queued=true; requestAnimationFrame(()=>{ queued=false; drawNow(); }); }
+function drawNow(){
+  if (pairsDirty) computePairs();
+  drawTH(S.A); drawTH(S.B); drawCb();
+  { const t = hoverT ?? selT ?? null;
+    for (const sl of [S.A, S.B]){ const D = sl.D, el = $("cbNow"+sl.key);
+      if (!D.t.length){ el.innerHTML = ""; continue; }
+      const j = t===null ? D.t.length-1 : nearest(D, t);
+      if (t!==null && Math.abs(D.t[j]-t) > D.interval*1500){ el.innerHTML = `<span class="ly off">電文なし</span>`; continue; }
+      el.innerHTML = cbNowHtml(D.st[j], [0,1,2].map(k=>D.h[j*3+k]), D.t[j], hoverT!==null ? "カーソル" : t===null ? "最新" : "固定"); } }
+  const diffs = pairDiffs(); drawDf(diffs); drawSc(diffs); stats(diffs); drawProf();
+  ["A","B"].forEach(k=>$("sub"+k).textContent = subText(S[k]));
+  notesOverlay(["cA","cB","cCb","cDf"], "cA");
+  if (!$("cmpModal").hidden) cmpDraw();      // 詳細画面: 表示範囲が変わったら描き直す
+}
+
+// ---------------------------------------------------------------- 表示範囲
+function fullRange(){
+  const ts=[S.A.D,S.B.D].filter(D=>D.t.length);
+  if (!ts.length) return {t0:0,t1:1};
+  return {t0:Math.min(...ts.map(D=>D.t[0])), t1:Math.max(...ts.map(D=>D.t[D.t.length-1]+D.interval*1000))};
+}
+function applySpan(){
+  if ($("span").value==="-1") return;
+  const f=fullRange(), hrs=+$("span").value;
+  if (hrs) view = {t0:f.t1-hrs*3600e3, t1:f.t1};
+  else if (APP.range) view = {t0: APP.range[0], t1: APP.range[1]};               // 選んだ期間の 0 時〜24 時 (データが無い時間も見える)
+  else view = f;
+}
+/** 受信中 (全期間表示) の最小表示幅。最初のデータは右端から現れ、この幅を超えるまで時間軸は縮まない */
+const LIVE_MIN_SPAN = 3600e3;
+function isLive(){
+  return $("period").value !== "range"; }
+function markZoom(){ if ($("span").value!=="-1") lastSpan=$("span").value; $("span").value="-1"; userZoom=true; zoomRight=false; }
+const HAS_DATA = () => !!(S.A.D.t.length || S.B.D.t.length);
+// ---- 拡大したまま左右へ移動: ホイール (下 = 新しい方へ) / Shift+ドラッグ (つかんで動かす) ----
+let zoomRight = false, panning = false;     // zoomRight: 右端 (最新) まで移動した → 受信中は拡大率のまま最新に追従
+function panTo(t0){
+  const f = fullRange(), s = view.t1 - view.t0;
+  if (!(s > 0)) return false;
+  // 左端: 読み込んだ最初の日の 0 時まで。その手前に日がある (サーバにある) ときは、1 画面手前に来たら前の日を読み足す (消さずに足していく)
+  const lo = Math.min(f.t0, APP.days ? dMs(APP.days[0]) : f.t0), more = !!prevDay();
+  if (more && t0 - lo < s) extendLeft();
+  if (s >= f.t1 - lo){ if (more && t0 < view.t0) loadingHint(); return more; }   // 全部見えている: 前の日の読み込みを待つ
+  t0 = Math.max(lo, Math.min(f.t1 - s, t0));
+  if (t0 === lo && more) loadingHint();
+  if (t0 !== view.t0){ view = {t0, t1: t0 + s}; markZoom(); }
+  zoomRight = view.t1 >= f.t1 - 1; return true;
+}
+function loadingHint(){ if (APP.extending) toast(`前の日 (${dIso(APP.extending)}) を読み込んでいます…`, 2500); }
+/** 読み込んである最初の日より前で、サーバにデータがある日 (無ければ null) */
+function prevDay(){
+  if (!APP.st || !APP.days || !APP.days.length) return null;
+  const first = APP.days[0];
+  return [...arr(APP.st.days && APP.st.days.CS136), ...arr(APP.st.days && APP.st.days.CL31)].filter(d => d < first).sort().pop() || null;
+}
+/** 前の日を 1 日読み足す (読み込んだ日は捨てないので、戻っても読み直さない) */
+async function extendLeft(){
+  if (APP.extending || APP.loading) return;
+  const d = prevDay(); if (!d) return;
+  APP.extending = d;
+  try{
+    const need = ["CS136","CL31"].filter(dev => hasDay(dev, d) && !APP.cache.has(dev + "|" + d)).map(dev => [dev, d]);
+    await fetchDays(need, false);
+    if (APP.days && !APP.days.includes(d)){ APP.days = [d, ...APP.days].sort(); rebuild(APP.days); drawAll(); }
+  }catch(e){ toast("前の日を読み込めませんでした: " + nEsc(e.message)); }
+  APP.extending = null;
+  if (APP.again){ APP.again = false; loadPeriod(true); }
+}
+function followZoomed(){ if (zoomRight){ const f = fullRange(), s = view.t1 - view.t0; view = {t0: f.t1 - s, t1: f.t1}; } }
+function attachPan(cv){
+  const pw = () => cv.clientWidth - M.l - M.r;
+  cv.addEventListener("wheel", ev=>{
+    if (!HAS_DATA()) return;
+    const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY; if (!d) return;
+    const s = view.t1 - view.t0, step = Math.sign(d) * Math.min(.25, Math.max(.05, Math.abs(d)/1000)) * s;
+    if (panTo(view.t0 + step)){ ev.preventDefault(); drawAll(); }
+    else if (!attachPan.hinted){ attachPan.hinted = true; toast("読み込んだ期間が全部表示されているので、左右には動きません。<br>「表示幅」を 24 h などにするか、グラフをドラッグして拡大すると、ホイールで左右に動かせます"); }
+  }, {passive:false});
+  cv.addEventListener("mousedown", ev=>{
+    if (!ev.shiftKey || !HAS_DATA()) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();          // ズームの範囲選択はしない
+    const x0 = ev.clientX, t00 = view.t0, s = view.t1 - view.t0; panning = true; cv.style.cursor = "grabbing";
+    const move = e=>{ if (panTo(t00 - (e.clientX - x0)/pw()*s)) drawAll(); };
+    const up = ()=>{ removeEventListener("mousemove", move); removeEventListener("mouseup", up, true); cv.style.cursor = ""; setTimeout(()=>{ panning = false; }, 0); };
+    addEventListener("mousemove", move); addEventListener("mouseup", up, true);
+  });
+}
+
+$("span").addEventListener("change", ()=>{ if ($("span").value!=="-1"){ lastSpan=$("span").value; userZoom=false; } applySpan(); drawAll(); });
+["zmax","allLayers","tol","showBlower"].forEach(id=>$(id).addEventListener("change", ()=>{ pairsDirty=true; drawAll(); }));
+function setUnit(u){
+  if (u !== UNIT && $("dTol")) $("dTol").value = u === "ft" ? Math.round(+$("dTol").value/FT/10)*10 : Math.round(+$("dTol").value*FT/5)*5;
+  UNIT = u; $("unit").value = u; if ($("dTolU")) $("dTolU").textContent = u;
+  [...$("zmax").options].forEach(o=>{ if (o.value !== "auto") o.textContent = `0–${o.value} ${u}`; });
+  try{ localStorage.setItem("skyvue.unit", u); }catch(e){}
+  drawAll();
+}
+$("unit").addEventListener("change", ()=>setUnit($("unit").value));
+["cmin","cmax"].forEach(id=>$(id).addEventListener("change", ()=>{ buildLut(); buildImage(S.A); buildImage(S.B); drawAll(); }));
+$("denoise").addEventListener("change", ()=>{
+  if ($("denoise").checked){
+    const ng = [S.A,S.B].filter(sl => sl.D.t.length && !sl.D.qc && !buildQc(sl.D)).map(sl=>sl.key);
+    if (ng.length) toast(`${ng.join("・")}: 雲が無いとき (状態 0) の電文が 30 個以上必要です。`);
+  }
+  buildImage(S.A); buildImage(S.B); drawAll();
+});
+
+// ---------------------------------------------------------------- マウス
+/** ツールチップ: カーソルのあるグラフの値だけを表示する
+ *  A/B の時間-高度図 → その機器の状態・雲底・カーソル高度の β、雲底比較 → A・B の雲底、差 → A−B */
+function lineFor(sl, t, withName){
+  const D=sl.D; if (!D.t.length) return "";
+  const j=nearest(D,t), name = withName ? `<span style="color:var(--${sl.key})">■</span> ${devName(sl)} ` : "";
+  if (Math.abs(D.t[j]-t) > D.interval*1500) return `${name}電文なし<br>`;
+  const hh=[0,1,2].map(k=>D.h[j*3+k]).filter(v=>v>=0);
+  return `${name}${fmtT(D.t[j],true).slice(11)} : ${D.st[j]} ${STATUS_TEXT[D.st[j]]||""}${hh.length?` / ${hh.map(hv).join(", ")} ${UNIT}`:""}${D.bw[j] ? ` <span style="color:#c2410c">ブロワ ON${D.bw[j]===2?" (ヒータ)":""}</span>` : ""}<br>`;
+}
+function showTip(ev, kind, z){
+  const t=hoverT; let s=`<div class="t">${fmtT(t,true)}</div>`;
+  if (kind==="A" || kind==="B"){
+    const sl=S[kind], D=sl.D; s += lineFor(sl, t, false);
+    if (z!==null && D.n){ const j=nearest(D,t), i=Math.floor(z/D.res);
+      if (Math.abs(D.t[j]-t) <= D.interval*1500){
+        if (i>=0 && i<D.n){ const q=qv(D)[j*D.n+i]; s += `${hs(z)} : β = ${q===0?"≤ 0":(10**(LOG_MIN+(q-1)/254*(LOG_MAX-LOG_MIN))).toExponential(2)} sr⁻¹m⁻¹`; }
+        else s += `${hs(z)} : 測定範囲外`; } }
+  } else if (kind==="cb"){
+    s += lineFor(S.A, t, true) + lineFor(S.B, t, true);
+  } else if (kind==="df"){
+    const A=S.A.D, B=S.B.D; let best=null;
+    for (const [i,k] of pairs){ const d=Math.abs(A.t[i]-t); if (!best || d<best.d) best={i,k,d}; if (A.t[i]>t && best.d<d) break; }
+    if (!best || best.d > tolMs()*2) s += "照合ペアなし";
+    else { const {i,k}=best;
+      s += `A ${fmtT(A.t[i],true).slice(11)} / B ${fmtT(B.t[k],true).slice(11)}<br>`;
+      if ("123".includes(A.st[i]) && "123".includes(B.st[k])){ const d=(A.h[i*3]-B.h[k*3])*UF();
+        s += `第1雲底 A ${hs(A.h[i*3])} / B ${hs(B.h[k*3])}<br>差 A − B: <b>${d>0?"+":""}${Math.round(d)} ${UNIT}</b>`; }
+      else s += `両方が雲底を検出していない (A: ${A.st[i]} / B: ${B.st[k]})`; }
+  }
+  s += notesTip(t, $("cA").clientWidth - M.l - M.r);
+  const tip=$("tip"); tip.innerHTML=s; tip.style.display="block";
+  tip.style.left=Math.min(innerWidth-tip.offsetWidth-8, ev.clientX+14)+"px"; tip.style.top=Math.min(innerHeight-tip.offsetHeight-8, ev.clientY+14)+"px";
+}
+function attach(cv, zoomable, kind){
+  const pw=()=>cv.clientWidth-M.l-M.r;
+  cv.addEventListener("mousemove", ev=>{ const r=cv.getBoundingClientRect(), x=ev.clientX-r.left;
+    if (brush && brush.cv===cv) brush.x1=Math.max(M.l,Math.min(r.width-M.r,x));
+    if (x<M.l || x>r.width-M.r){ hoverT=null; $("tip").style.display="none"; drawAll(); return; }
+    hoverT=tOf(x,pw());
+    let z=null; if (kind==="A"||kind==="B"){ const ph=r.height-M.t-M.b-17; const y=ev.clientY-r.top; if (y>=M.t && y<=M.t+ph) z=(M.t+ph-y)/ph*zmaxVal(); }
+    if (S.A.D.t.length||S.B.D.t.length) showTip(ev, kind, z); drawAll(); });
+  cv.addEventListener("mouseleave", ()=>{ hoverT=null; $("tip").style.display="none"; drawAll(); });
+  cv.addEventListener("mousedown", ev=>{ if (!zoomable) return; const r=cv.getBoundingClientRect(); brush={cv, x0:ev.clientX-r.left, x1:ev.clientX-r.left}; });
+  cv.addEventListener("dblclick", ()=>{ if ($("span").value==="-1") $("span").value=lastSpan; userZoom=false; applySpan(); drawAll(); });
+  window.addEventListener("mouseup", ev=>{
+    if (panning) return;
+    const r=cv.getBoundingClientRect(), x=ev.clientX-r.left;
+    if (brush && brush.cv===cv){ const b=brush; brush=null;
+      if (Math.abs(b.x1-b.x0)>6){ const ta=tOf(Math.min(b.x0,b.x1),pw()), tb=tOf(Math.max(b.x0,b.x1),pw()); if (tb-ta>60000){ view={t0:ta,t1:tb}; markZoom(); } drawAll(); return; } }
+    if (ev.target===cv && x>=M.l && x<=r.width-M.r){ selT=tOf(x,pw()); drawAll(); }
+  });
+}
+["cA","cB","cCb","cDf"].forEach(id=>attachPan($(id)));
+attach($("cA"),true,"A"); attach($("cB"),true,"B"); attach($("cCb"),true,"cb"); attach($("cDf"),true,"df");
+
+// ======================================================================
+//  グラフの高さ変更: 列ごとに、縦に並んだグラフの境目をドラッグ (ダブルクリックで初期値に戻す)
+//  左列 (時系列グラフ) と右列 (プロファイルなど) は互いに影響しない
+//  比率はブラウザに保存し、次に開いたときも使う
+// ======================================================================
+function setupRowResize(col, cardsFn, keyFn){
+  const MIN = 60;
+  const load = () => { try{ const v = JSON.parse(localStorage.getItem(keyFn()) || "null"); return Array.isArray(v) && v.length === cardsFn().length ? v : null; }catch(e){ return null; } };
+  const apply = () => {
+    const cards = cardsFn(), r = innerWidth > 900 ? load() : null;     // 縦 1 列の表示では固定の高さでスクロール
+    cards.forEach((c,i) => c.style.flexGrow = r ? String(r[i]) : "");
+  };
+  const place = () => {
+    col.querySelectorAll(":scope > .card > .rsz").forEach(e=>e.remove());
+    const cards = cardsFn();
+    cards.slice(0, -1).forEach((card, k) => {
+      const h = document.createElement("div"); h.className = "rsz"; h.title = "ドラッグで高さを変更 / ダブルクリックで初期値";
+      card.appendChild(h);
+      h.addEventListener("dblclick", ()=>{ try{ localStorage.removeItem(keyFn()); }catch(e){} apply(); drawAll(); });
+      h.addEventListener("mousedown", ev=>{
+        ev.preventDefault(); ev.stopPropagation();
+        const hs = cards.map(c=>c.getBoundingClientRect().height), y0 = ev.clientY;
+        h.classList.add("drag"); document.body.classList.add("rszing");
+        const move = e=>{
+          let dy = e.clientY - y0;
+          dy = Math.max(MIN - hs[k], Math.min(hs[k+1] - MIN, dy));
+          const nh = hs.slice(); nh[k] += dy; nh[k+1] -= dy;
+          cards.forEach((c,i) => c.style.flexGrow = nh[i].toFixed(1));
+          try{ localStorage.setItem(keyFn(), JSON.stringify(nh.map(v=>Math.round(v)))); }catch(err){}
+          drawAll();
+        };
+        const up = ()=>{ h.classList.remove("drag"); document.body.classList.remove("rszing"); removeEventListener("mousemove", move); removeEventListener("mouseup", up); drawAll(); };
+        addEventListener("mousemove", move); addEventListener("mouseup", up);
+      });
+    });
+    apply();
+  };
+  addEventListener("resize", apply);
+  place();
+  return place;     // 表示するグラフが変わったとき (雲量の有無など) に呼び直す
+}
+new ResizeObserver(()=>drawAll()).observe($("app"));
+setupRowResize($("colL"), () => [...$("colL").children].filter(c => c.classList.contains("card")), () => "skyvue.cmp.colL");
+setupRowResize($("colR"), () => [...$("colR").children].filter(c => c.classList.contains("card")), () => "skyvue.cmp.colR");
+$("themeBtn").onclick=()=>{ const r=document.documentElement; const dark=r.dataset.theme ? r.dataset.theme==="dark" : matchMedia("(prefers-color-scheme: dark)").matches; r.dataset.theme=dark?"light":"dark"; drawAll(); };
+function toast(m, ms=6000){ const t=$("toast"); t.innerHTML=m; t.style.display="block"; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display="none", ms); }
+
+
+// ======================================================================
+//  データの読み込み (サーバ SkyVueLogger.ps1 から、機器・日ごとのファイルを取ってくる)
+// ======================================================================
+let RO = false;          // 見るだけの画面 (インターネット公開用のポート): 設定の変更・メモの書き込みはできない
+const APP = {builtDays:new Set(), st:null, seq:-1, cache:new Map(), days:null, range:null, busy:false, err:0};
+const arr = x => Array.isArray(x) ? x.flat(3) : (x && Array.isArray(x.value)) ? x.value.flat(3) : (x ? [x] : []);   // PowerShell 5.1 の {"value":[…]} の形にも対応
+const dKey = d => d.replace(/-/g, "");                                   // "2026-12-09" → "20261209"
+const dIso = d => `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
+const dMs  = d => Date.UTC(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8));
+const dAdd = (d, n) => ymd(dMs(d) + n*864e5);
+function dList(d0, d1){ const o = []; for (let d = d0; d <= d1 && o.length < 400; d = dAdd(d, 1)) o.push(d); return o; }
+async function api(u, opt){
+  if (CLOUD) return cloudApi(u);
+  const r = await fetch(u, Object.assign({cache:"no-store"}, opt || {})); if (!r.ok) throw new Error(`${u}: HTTP ${r.status} ${(await r.text()).slice(0,200)}`); return r; }
+// ======================================================================
+//  クラウド版 (GitHub Pages): 同じフォルダの config.js に Supabase の URL と公開用の鍵があれば、クラウド版として動く
+//   - ログイン: メールに届くリンクまたはコード (招待された人だけ)
+//   - データ: Supabase Storage の skyvue バケット (index.json と days/機器_日付.dat.gz)。SkyVue Logger が送ったもの
+//   - 見るだけ (設定の変更・メモの書き込みはできない)
+// ======================================================================
+const CLOUD = (typeof window.SKYVUE_CLOUD === "object" && window.SKYVUE_CLOUD && window.SKYVUE_CLOUD.url) ? window.SKYVUE_CLOUD : null;
+const CL = {session: null, index: null, stamps: {}, seq: 0};
+function clSave(){ try{ localStorage.setItem("skyvue.cloud.session", JSON.stringify(CL.session)); }catch(e){} }
+function clLoad(){ try{ CL.session = JSON.parse(localStorage.getItem("skyvue.cloud.session") || "null"); }catch(e){ CL.session = null; } }
+function clKeyHeaders(){ const h = {apikey: CLOUD.key}; return h; }
+async function clAuth(path, body){
+  const r = await fetch(`${CLOUD.url}/auth/v1/${path}`, {method:"POST", headers: Object.assign({"Content-Type":"application/json"}, clKeyHeaders()), body: JSON.stringify(body)});
+  const t = await r.text(); let j = {}; try{ j = JSON.parse(t); }catch(e){}
+  if (!r.ok) throw new Error(j.msg || j.error_description || j.message || `HTTP ${r.status}`);
+  return j;
+}
+function clSetSession(j){ CL.session = {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (+j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || (CL.session && CL.session.email) || ""}; clSave(); }
+async function clToken(){
+  if (!CL.session) throw new Error("ログインしていません");
+  if (Date.now() > CL.session.expires_at - 120e3){            // 期限の 2 分前に更新
+    try{ clSetSession(await clAuth("token?grant_type=refresh_token", {refresh_token: CL.session.refresh_token})); }
+    catch(e){ CL.session = null; clSave(); clLogin(); throw new Error("ログインの期限が切れました"); }
+  }
+  return CL.session.access_token;
+}
+async function clGet(path){
+  const r = await fetch(`${CLOUD.url}/storage/v1/object/authenticated/${CLOUD.bucket || "skyvue"}/${path}`, {cache:"no-store", headers: Object.assign({Authorization: `Bearer ${await clToken()}`}, clKeyHeaders())});
+  if (r.status === 400 || r.status === 404) return null;
+  if (r.status === 401 || r.status === 403){ CL.session = null; clSave(); clLogin(); throw new Error("ログインが必要です"); }
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r;
+}
+async function gunzipText(r){
+  const ds = r.body.pipeThrough(new DecompressionStream("gzip"));
+  const buf = await new Response(ds).arrayBuffer();
+  return new TextDecoder("latin1").decode(buf);
+}
+/** サーバの API の代わり (status / day / notes) */
+async function cloudApi(u){
+  if (u.startsWith("api/status")){
+    const r = await clGet("index.json"); const ix = r ? await r.json() : {latest:{}, days:{}, files:{}, notes:[], time: new Date().toISOString().slice(0,19).replace("T"," ")};
+    CL.index = ix;
+    // 前回から変わった日を「changes」にする (画面は変わった日だけ読み直す)
+    const changes = []; const files = ix.files || {};
+    for (const [k, v] of Object.entries(files)){ if (CL.stamps[k] !== undefined && CL.stamps[k] !== v){ const m = /^(.+)_(\d{8})$/.exec(k); if (m) changes.push([CL.seq + 1, m[1], m[2]]); } }
+    if (changes.length || !Object.keys(CL.stamps).length) CL.seq++;
+    CL.stamps = Object.assign({}, files);
+    const st = {app:"SkyVueLogger", version: ix.version || "", host: ix.host || "クラウド", time: ix.time || "", seq: CL.seq, latest: ix.latest || {}, days: ix.days || {}, changes,
+      ftp: {enabled: true, running: true, port: 21}, readOnly: true, isCloud: true, uploaded: ix.uploaded || ""};
+    return {json: async () => st};
+  }
+  const m = /api\/day\?dev=([^&]+)&date=(\d{8})/.exec(u);
+  if (m){ const r = await clGet(`days/${m[1]}_${m[2]}.dat.gz`); const text = r ? await gunzipText(r) : ""; return {text: async () => text}; }
+  if (u.startsWith("api/notes")){ const n = (CL.index && CL.index.notes) || []; return {ok: true, json: async () => n}; }
+  throw new Error("クラウド版では使えません: " + u);
+}
+/** ログイン画面 (メールに届くリンク、または 6 桁のコード) */
+function clLogin(){
+  if ($("clLogin")) return;
+  const el = document.createElement("div"); el.id = "clLogin";
+  el.innerHTML = `<div class="clBox"><h2 style="margin:0 0 6px;font-size:18px">シーロメータ比較 CS136 / CL31</h2>
+    <div class="hint" style="margin-bottom:12px">閲覧には、招待されたメールアドレスでのログインが必要です。</div>
+    <div class="row"><input id="clEmail" type="email" placeholder="メールアドレス" style="flex:1;font-size:15px;padding:6px"><button id="clSend" class="primary" style="font-size:14px">ログイン用のメールを送る</button></div>
+    <div id="clStep2" hidden style="margin-top:12px"><div class="hint">メールに届いたリンクを開くか、メールに書かれたコードを入力してください。</div>
+      <div class="row" style="margin-top:6px"><input id="clCode" inputmode="numeric" placeholder="コード" style="width:140px;font-size:15px;padding:6px"><button id="clVerify" class="primary" style="font-size:14px">ログイン</button></div></div>
+    <div id="clMsg" style="margin-top:10px;color:var(--bad)"></div></div>`;
+  document.body.appendChild(el);
+  try{ $("clEmail").value = localStorage.getItem("skyvue.cloud.email") || ""; }catch(e){}
+  $("clSend").onclick = async () => {
+    const email = $("clEmail").value.trim(); if (!email){ $("clMsg").textContent = "メールアドレスを入力してください"; return; }
+    try{ localStorage.setItem("skyvue.cloud.email", email); }catch(e){}
+    $("clMsg").textContent = "";
+    try{ await clAuth(`otp?redirect_to=${encodeURIComponent(location.origin + location.pathname)}`, {email, create_user: false}); $("clStep2").hidden = false; $("clMsg").style.color = "var(--ok)"; $("clMsg").textContent = `${email} にメールを送りました`; }
+    catch(e){ $("clMsg").style.color = "var(--bad)"; $("clMsg").textContent = "送れませんでした (招待されていないメールアドレスの可能性があります): " + e.message; }
+  };
+  $("clVerify").onclick = async () => {
+    try{ const j = await clAuth("verify", {type: "email", email: $("clEmail").value.trim(), token: $("clCode").value.trim()}); clSetSession(j); location.reload(); }
+    catch(e){ $("clMsg").style.color = "var(--bad)"; $("clMsg").textContent = "ログインできませんでした: " + e.message; }
+  };
+}
+/** メールのリンクから戻ってきたとき (URL の # にトークンが付いている) */
+function clFromHash(){
+  if (!location.hash.includes("access_token=")) return false;
+  const p = new URLSearchParams(location.hash.slice(1));
+  CL.session = {access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_at: Date.now() + (+p.get("expires_in") || 3600) * 1000, email: ""};
+  clSave(); history.replaceState(null, "", location.pathname + location.search); return true;
+}
+function loading(msg){ $("loadingTxt").textContent = msg || ""; $("loading").style.display = msg ? "flex" : "none"; }
+/** 最新のデータがある日 (2 台のうち新しい方)。まだ何も無ければ今日 */
+function latestDay(){
+  const l = Object.values(APP.st.latest || {}).filter(Boolean).sort().pop();
+  return l ? dKey(l.slice(0,10)) : dKey(APP.st.time.slice(0,10));
+}
+/** 表示する日の一覧 */
+function periodDays(){
+  if ($("period").value === "range"){
+    let d0 = dKey($("d0").value || ""), d1 = dKey($("d1").value || "");
+    if (!/^\d{8}$/.test(d0) || !/^\d{8}$/.test(d1)) return null;
+    if (d0 > d1) [d0, d1] = [d1, d0];
+    return dList(d0, d1);
+  }
+  const end = latestDay(); return dList(dAdd(end, -(+$("period").value - 1)), end);
+}
+/** 「読込」の日数 (または日付指定) のデータを、最初にまとめて読み込む。読み込んだ期間の中は、ホイールで自由に左右に動かせる
+ *  日ごとに解読した結果を覚えておくので、新しいデータが届いたときは、変わった日だけ読み直す */
+async function loadPeriod(keepView){
+  if (!APP.st || APP.loading || APP.extending) { APP.again = true; return; }
+  let days = periodDays(); if (!days) { toast("開始日と終了日を選んでください"); return; }
+  if (keepView && APP.days) days = [...new Set([...days, ...APP.days])].sort();      // 新しいデータが届いたとき: スクロールで読み足した日も残す
+  APP.loading = true; APP.days = days;
+  APP.range = $("period").value === "range" ? [dMs(days[0]), dMs(days.at(-1)) + 864e5] : null;   // 日付指定: 0 時〜24 時 (データの無い時間も見える)
+  const need = [];
+  for (const dev of ["CS136","CL31"]) for (const d of days) if (hasDay(dev, d) && !APP.cache.has(dev + "|" + d)) need.push([dev, d]);
+  try{ await fetchDays(need, need.length > 0); }catch(e){ toast("データを読み込めませんでした: " + nEsc(e.message)); }
+  loading("");
+  for (const k of [...APP.cache.keys()]) if (!days.includes(k.split("|")[1])) APP.cache.delete(k);    // 期間外の日は忘れる
+  rebuild(days);
+  if (!keepView){ userZoom = false; if ($("span").value === "-1") $("span").value = lastSpan; applySpan(); }
+  else if ($("follow").checked){ if (!userZoom) applySpan(); else followZoomed(); }
+  drawAll();
+  APP.loading = false;
+  if (APP.again){ APP.again = false; loadPeriod(true); return; }
+  if (APP.days.length && view.t0 < dMs(APP.days[0]) && prevDay()) extendLeft();      // 画面の左端に前の日がかかっているときは、続けて読み足す
+}
+function hasDay(dev, d){ return arr(APP.st.days && APP.st.days[dev]).includes(d); }
+async function fetchDays(list, show){
+  for (let i = 0; i < list.length; i++){
+    const [dev, d] = list[i];
+    if (show) loading(`読み込み中… ${i + 1} / ${list.length} (${dev} ${dIso(d)})`);
+    const items = splitLog(await (await api(`api/day?dev=${dev}&date=${d}`)).text(), "", 15);
+    APP.cache.set(dev + "|" + d, await parseDay(items));
+  }
+}
+/** 1 日分の電文を解読して、その日の表示用データ (D) にする (400 電文ごとに画面の操作を受け付けながら) */
+async function parseDay(items){
+  const tmp = {D: newStore()}, seen = new Set();
+  // 別の機器の電文が混ざっていたら除く (COM ポートが入れ替わっていた時間帯など)。
+  // 電文 4 行目の機器固有の欄 (例: CS136 = L0112HN30、CL31 = L0016HN15) が、その日のファイルで一番多いものと違う電文は比較に使わない
+  const sigOf = it => { const m = /\s(L\d{4}HN\d{2})\s/.exec(it.body); return m ? m[1] : null; };
+  const cntSig = {}; for (const it of items){ const g = sigOf(it); if (g) cntSig[g] = (cntSig[g] || 0) + 1; }
+  const main = Object.keys(cntSig).sort((a,b)=>cntSig[b]-cntSig[a])[0];
+  let foreign = 0;
+  for (let i = 0; i < items.length; i++){
+    const it = items[i], k = it.ts + "|" + it.crc; if (seen.has(k)) continue; seen.add(k);
+    const g = sigOf(it); if (main && g && g !== main){ foreign++; continue; }
+    try{ addRecord(tmp, parseFrame(it.body, it.crc, it.ts)); }catch(e){}
+    if (i % 400 === 399) await new Promise(r => setTimeout(r, 0));
+  }
+  sortSlot(tmp); tmp.D.foreign = foreign;
+  return tmp.D;
+}
+/** 日ごとのデータ (D) を日付順につなげて 1 つにする (解読し直さないので速い) */
+function mergeStores(Ds){
+  Ds = Ds.filter(D => D && D.t.length);
+  const M = newStore(); if (!Ds.length) return M;
+  M.foreign = Ds.reduce((a, D) => a + (D.foreign || 0), 0);
+  const base = Ds.find(D => D.n) || Ds[0], last = Ds[Ds.length - 1];
+  M.res = base.res; M.n = base.n; M.msg = last.msg; M.units = last.units;
+  const N = Ds.reduce((a, D) => a + D.t.length, 0);
+  M.qArr = new Uint8Array(Math.max(N * M.n, 1)); M.raw = new Int32Array(Math.max(N * M.n, 1));
+  for (const k of ["t","st","wa","h","tr","bl","crc","bw","en","lt","ti","fl","mg","scl"]) M[k] = [].concat(...Ds.map(D => D[k]));
+  let j = 0;
+  for (const D of Ds){
+    const m = D.t.length;
+    if (D.n === M.n){ M.qArr.set(D.qArr.subarray(0, m * M.n), j * M.n); M.raw.set(D.raw.subarray(0, m * M.n), j * M.n); }
+    else if (D.n){       // 途中で分解能・点数が変わった日: 最初の高度グリッドに合わせる
+      for (let r = 0; r < m; r++){ const g = regrid(Array.from(D.raw.subarray(r * D.n, (r + 1) * D.n)), D.res, M.res, M.n);
+        for (let i = 0; i < M.n; i++){ M.raw[(j + r) * M.n + i] = g[i] || 0; M.qArr[(j + r) * M.n + i] = D.crc[r] ? quant(g[i] || 0, D.scl[r]) : 0; } }
+    }
+    j += m;
+  }
+  return M;
+}
+/** 読み込んである日のうち days の電文で、A・B を作り直す (表示範囲はそのまま) */
+function rebuild(days){
+  days = days.filter(d => APP.cache.has("CS136|" + d) || APP.cache.has("CL31|" + d));
+  APP.builtDays = new Set(days);
+  for (const sl of [S.A, S.B]){
+    const D = mergeStores(days.map(d => APP.cache.get(sl.name + "|" + d)));
+    sl.D = D; sl.source = "データロガー";
+    updateInterval(sl);
+    if ($("denoise").checked) buildQc(D);
+    buildImage(sl); pairsDirty = true;
+    $("sub" + sl.key).textContent = subText(sl);
+    $("empty" + sl.key).style.display = D.t.length ? "none" : "";
+  }
+  drawAll();
+}
+/** 5 秒ごとにサーバの状態を見て、新しいデータが届いていたら表示し直す */
+async function poll(){
+  if (APP.busy) return; APP.busy = true;
+  try{
+    const st = await (await api("api/status")).json();
+    const first = !APP.st; APP.st = st; APP.err = 0;
+    if (first && st.readOnly){ RO = true; $("ftpBox").style.display = "none"; $("noteAdd").closest(".row").style.display = "none"; $("setBtn").textContent = "受信状況"; notesList(); }
+    if (first){ $("verTxt").textContent = `Ver. 2026-12-10.20 / サーバ Ver. ${st.version}`; document.title = `シーロメータ比較 - ${st.host}`; }
+    statusUi();
+    if (st.seq !== APP.seq){
+      let reload = first;
+      for (const c of arr(st.changes)){ if (!Array.isArray(c) || c[0] <= APP.seq) continue;
+        APP.cache.delete(c[1] + "|" + c[2]); reload = true; }
+      APP.seq = st.seq;
+      if (first) await loadPeriod(false);
+      else if (reload){
+        await loadPeriod(true);
+        toast("データロガーから新しいデータが届きました");
+      }
+    }
+  }catch(e){
+    if (++APP.err >= 2){ $("rxDot").className = "dot bad"; $("rxTxt").textContent = "サーバに接続できません"; }
+  }
+  APP.busy = false;
+}
+function ago(ts){ if (!ts) return ""; const s = (Date.parse(APP.st.time.replace(" ","T")+"Z") - Date.parse(ts.replace(" ","T")+"Z")) / 1000;
+  return s < 0 ? "" : s < 3600 ? `${Math.round(s/60)} 分前` : s < 172800 ? `${Math.round(s/3600)} 時間前` : `${Math.round(s/86400)} 日前`; }
+function statusUi(){
+  const st = APP.st, f = st.ftp || {}, lat = st.latest || {};
+  const last = Object.values(lat).filter(Boolean).sort().pop();
+  const old = last ? (Date.parse(st.time.replace(" ","T")+"Z") - Date.parse(last.replace(" ","T")+"Z")) > 26*3600e3 : true;
+  $("rxDot").className = "dot " + (!f.enabled || !f.running ? "bad" : old ? "warn" : "ok");
+  $("rxTxt").textContent = !f.enabled ? "FTP 受信 停止中" : !f.running ? "FTP 受信できません" : `最新 ${last ? last.slice(5,16) : "なし"}`;
+  if (st.isCloud) $("rxStat").title = `クラウド版 (見るだけ)。データの更新: ${st.uploaded || "—"}\n` + Object.entries(lat).map(([k,v]) => `${k}: 最新の電文 ${v || "なし"}`).join("\n");
+  $("rxStat").title = `データロガーからの受信: ${f.running ? `待ち受け中 (FTP ポート ${f.port})` : f.enabled ? "起動できません " + (f.error || "") : "停止中"}\n` +
+    Object.entries(lat).map(([k,v]) => `${k}: 最新の電文 ${v || "なし"}`).join("\n") + "\n(クリックで設定)";
+  if (!$("setPanel").hidden) setUi(false);
+}
+// ---- 設定・受信状況の画面
+function setUi(fill){
+  const st = APP.st, f = st.ftp || {}, lat = st.latest || {};
+  $("rxTable").innerHTML = Object.keys(lat).map(k => { const d = arr(st.days && st.days[k]);
+    return `<tr><td><b>${k}</b></td><td>最新の電文 ${lat[k] || "なし"} <span class="hint">${ago(lat[k])}</span></td><td class="hint">${d.length ? `${d.length} 日分 (${dIso(d[0])} 〜 ${dIso(d.at(-1))})` : "データなし"}</td></tr>`; }).join("");
+  $("rxDirs").innerHTML = RO ? "" : `受信ファイルの保存先: ${nEsc(f.dir || "")}<br>表示用データ: ${nEsc(st.dayDir || "")}`;
+  $("ftpTxt").innerHTML = `<span class="dot ${!f.enabled ? "" : f.running ? "ok" : "bad"}"></span> ` +
+    (!f.enabled ? "停止中 (「受信する」が外れています)" : f.running ? `待ち受け中 (ポート ${f.port}、パッシブ ${f.pasvMin}–${f.pasvMax})` : `起動できません: ${nEsc(f.error || "")}`);
+  if (fill){ $("ftpUser").value = f.user || ""; $("ftpPass").value = ""; $("ftpPort").value = f.port || 21; $("ftpOn").checked = !!f.enabled; }
+  const c = (st.cloud && typeof st.cloud === "object") ? st.cloud : null; $("cloudBox").style.display = c ? "" : "none";
+  if (c){
+    if (fill){ $("clUrl").value = c.url || ""; $("clBucket").value = c.bucket || "skyvue"; $("clKey").value = ""; $("clOn").checked = !!c.enabled; }
+    $("clTxt").innerHTML = `<span class="dot ${!c.enabled ? "" : c.lastErr ? "bad" : c.pending ? "warn" : "ok"}"></span> ` +
+      (!c.enabled ? "送っていません" : !c.url || !c.keySet ? "URL と送信用の鍵を入れてください" :
+       `${c.sending ? `送信中: ${nEsc(c.sending)} / ` : ""}未送信 ${c.pending} 日分 / 最後に送ったもの: ${nEsc(c.lastOk || "—")}`) +
+      (c.lastErr ? `<br><span style="color:var(--bad)">エラー: ${nEsc(c.lastErr)}</span>` : "");
+  }
+}
+function setOpen(){ $("setPanel").hidden = false; $("notePanel").hidden = true; $("xlsPanel").hidden = true; if (APP.st) setUi(true); }
+$("setBtn").onclick = () => $("setPanel").hidden ? setOpen() : ($("setPanel").hidden = true);
+$("rxStat").onclick = setOpen;
+$("setClose").onclick = () => $("setPanel").hidden = true;
+$("ftpShow").onchange = () => $("ftpPass").type = $("ftpShow").checked ? "text" : "password";
+$("ftpSave").onclick = async () => {
+  const f = APP.st.ftp, body = {user: $("ftpUser").value.trim(), password: $("ftpPass").value, port: +$("ftpPort").value, enabled: $("ftpOn").checked};
+  if (!body.user){ toast("ユーザー名を入力してください"); return; }
+  const chg = [body.user !== f.user ? "ユーザー名" : "", body.password ? "パスワード" : "", body.port !== f.port ? "ポート" : "", body.enabled !== f.enabled ? (body.enabled ? "受信開始" : "受信停止") : ""].filter(Boolean);
+  if (!chg.length){ toast("変更はありません"); return; }
+  if (!confirm(`FTP 受信の設定 (${chg.join("・")}) を変更しますか？\nデータロガー側の設定と合っていないと、受信できなくなります。`)) return;
+  try{
+    APP.st = await (await api("api/ftp", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})).json();
+    setUi(true); statusUi();
+    toast(`FTP 受信の設定を保存しました (${chg.join("・")})` + (body.port !== f.port ? "<br>ポートを変えたときは、この PC のファイアウォールでそのポートを開けてください" : ""));
+  }catch(e){ toast("保存できませんでした: " + nEsc(e.message)); }
+};
+async function clPost(resend){
+  const body = {url: $("clUrl").value.trim(), bucket: $("clBucket").value.trim() || "skyvue", key: $("clKey").value.trim(), enabled: $("clOn").checked, resend: !!resend};
+  if (resend && !confirm("送った記録を消して、全部の日をクラウドに送り直しますか？ (1 日分ずつ順に送ります)")) return;
+  try{ APP.st = await (await api("api/cloud", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})).json(); setUi(true); toast(resend ? "全部の日を送り直します" : "クラウド公開の設定を保存しました"); }
+  catch(e){ toast("保存できませんでした: " + nEsc(e.message)); }
+}
+$("clSave").onclick = () => clPost(false);
+$("clResend").onclick = () => clPost(true);
+// ---- 期間の選択
+function periodUi(){ const r = $("period").value === "range"; $("rangeBox").classList.toggle("on", r);
+  if (r && !$("d0").value && APP.days){ $("d0").value = dIso(APP.days[0]); $("d1").value = dIso(APP.days.at(-1)); } }
+$("period").addEventListener("change", () => { periodUi(); if ($("period").value !== "range") loadPeriod(false); });
+$("rangeGo").onclick = () => loadPeriod(false);
+
+// ---- 画面の設定値をブラウザに保存し、次に開いたときに復元する (PC・ブラウザごと) ----
+//  単位・PC算出・機器名・保存先・グラフの高さは、それぞれ別に保存している
+const UI_KEY = "skyvue.ui.logger";
+const UI_IDS = ["period","span","zmax","cmin","cmax","tol","allLayers","denoise","showBlower","dTol"];
+function uiSave(){
+  const o = {};
+  for (const id of UI_IDS){ const e = $(id); if (!e) continue;
+    o[id] = e.type === "checkbox" ? e.checked : (id === "span" && e.value === "-1" ? lastSpan : e.value); }   // ズーム中は元の表示期間を保存
+  try{ localStorage.setItem(UI_KEY, JSON.stringify(o)); localStorage.setItem("skyvue.theme", document.documentElement.dataset.theme || ""); }catch(e){}   // テーマは 1 台表示・2 台比較で共通
+}
+function uiLoad(){
+  try{ const th = localStorage.getItem("skyvue.theme"); if (th) document.documentElement.dataset.theme = th; }catch(e){}
+  let o = null; try{ o = JSON.parse(localStorage.getItem(UI_KEY) || "null"); }catch(e){}
+  if (!o) return;
+  for (const id of UI_IDS){ const e = $(id); if (!e || !(id in o)) continue;
+    if (e.type === "checkbox") e.checked = !!o[id];
+    else if (e.tagName !== "SELECT" || [...e.options].some(x => x.value === String(o[id]))) e.value = o[id]; }
+  if (o.span && o.span !== "-1") lastSpan = o.span;
+}
+document.addEventListener("change", ev=>{ if (UI_IDS.includes(ev.target.id)) uiSave(); });
+// 選択欄・チェックを変えたあとはフォーカスを外す (そのまま ← → を押すと選択欄の値が変わってしまうため。例: 高度が 0–1500 に戻る)
+document.addEventListener("change", ev=>{ const e = ev.target; if (e.tagName === "SELECT" || e.type === "checkbox") setTimeout(()=>e.blur(), 0); });
+
+window.addEventListener("pageshow", ev=>{ if (ev.persisted){ uiLoad(); drawAll(); } });   // タブの復帰時に、ブラウザが戻した入力値ではなく保存した設定を使う
+$("themeBtn").addEventListener("click", ()=>setTimeout(uiSave, 0));
+function savedIdx(k, n){ try{ const v = localStorage.getItem(k); return v !== null && +v >= 0 && +v < n ? +v : -1; }catch(e){ return -1; } }
+
+const NOTE_DEFAULT_T = () => selT ?? (fullRange().t1 > 1 ? Math.max(S.A.D.t.at(-1) ?? -Infinity, S.B.D.t.at(-1) ?? -Infinity) : Date.now() - new Date().getTimezoneOffset()*60e3);
+// ======================================================================
+//  メモ (作業記録): 時間軸に縦線 (橙の点線) と短い文字で表示する。機器の入れ替え・窓清掃などを書き残す
+//  Web 共有ではサーバ (data_live\notes.json) に保存して全員で共有、それ以外はこのブラウザに保存
+// ======================================================================
+let NOTES = [], notePollN = 0;
+const noteSrv = () => true;
+const nEsc = s => String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nLocal = t => fmtT(t, true).replace(" ", "T");                       // datetime-local 用 (表示時刻のまま)
+/** メモの一覧を正しい形にそろえる (入れ子になった一覧や {"value":[…]} の形も 1 件ずつにほどく。時刻と文の無いものは捨てる) */
+function notesNorm(v){
+  const out = [], seen = new Set();
+  const walk = x => { if (Array.isArray(x)) x.forEach(walk);
+    else if (x && typeof x === "object"){ if (Array.isArray(x.value)) walk(x.value);
+      else if (isFinite(+x.t) && x.t !== null && typeof x.text === "string"){ const id = String(x.id || (+x.t).toString(36));
+        if (!seen.has(id)){ seen.add(id); out.push({id, t: +x.t, text: x.text}); } } } };
+  walk(v); return out;
+}
+async function notesLoad(){
+  try{
+    if (noteSrv()){ const r = await (CLOUD ? cloudApi("api/notes") : fetch("api/notes", {cache:"no-store"})); if (r.ok){ NOTES = notesNorm(await r.json()); } }
+    else NOTES = notesNorm(JSON.parse(localStorage.getItem("skyvue.notes") || "[]"));
+  }catch(e){}
+  NOTES.sort((a,b)=>a.t-b.t); notesList(); drawAll();
+}
+/** mod(一覧) → 新しい一覧。サーバでは最新を読み直してから変更する (他の PC で追加したメモを消さない) */
+async function notesSave(mod){
+  try{
+    if (noteSrv()){
+      const r = await fetch("api/notes", {cache:"no-store"});
+      if (r.status === 404) throw new Error("サーバがメモに対応していません");
+      const cur = r.ok ? notesNorm(await r.json()) : [];
+      const w = await fetch("api/notes", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(mod(cur))});
+      if (!w.ok) throw new Error(w.status === 404 ? "サーバがメモに対応していません" : `HTTP ${w.status} ${(await w.text()).slice(0,100)}`);
+      NOTES = notesNorm(await w.json());
+    } else { NOTES = mod(NOTES.slice()); localStorage.setItem("skyvue.notes", JSON.stringify(NOTES)); }
+  }catch(e){ toast("メモを保存できませんでした: " + nEsc(e.message)); }
+  NOTES.sort((a,b)=>a.t-b.t); notesList(); drawAll();
+}
+/** 描画の最後に、各時系列グラフへメモの縦線を重ねる (データや欠測の網掛けに隠れないように) */
+function notesOverlay(ids, mainId){
+  for (const id of ids){ const cv = $(id); if (!cv || !cv.clientWidth || !cv.clientHeight) continue;
+    drawNotes(cv.getContext("2d"), cv.clientWidth - M.l - M.r, M.t, cv.clientHeight - M.b, id === mainId); }
+}
+function noteMode(){ const e = $("noteMode"); return e ? e.value : "mark"; }   // mark: 印だけ / text: 文字も / off: 表示しない
+function drawNotes(g, pw, y0, y1, label){
+  const mode = noteMode();
+  if (!NOTES.length || mode === "off") return;
+  g.save();
+  for (const n of NOTES){
+    if (n.t < view.t0 || n.t > view.t1) continue;
+    const x = Math.round(xOf(n.t, pw)) + .5;
+    g.globalAlpha = .55; g.lineWidth = 1; g.setLineDash([3,4]); g.strokeStyle = "#f59e0b";      // 細く薄い点線 (データを隠さない)
+    g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke();
+    g.globalAlpha = 1; g.setLineDash([]);
+    if (label){
+      g.fillStyle = "#f59e0b"; g.beginPath(); g.moveTo(x-5, y0); g.lineTo(x+5, y0); g.lineTo(x, y0+7); g.closePath(); g.fill();   // 上端の小さな ▼ 印
+      if (mode === "text"){
+        g.font = "10px sans-serif"; g.textAlign = "left";
+        const s = n.text.length > 12 ? n.text.slice(0,12) + "…" : n.text, tw = g.measureText(s).width + 6;
+        const lx = Math.max(M.l, Math.min(x + 6, g.canvas.clientWidth - M.r - tw));
+        g.globalAlpha = .75; g.fillStyle = "#fff7e6"; g.fillRect(lx, y0, tw, 12); g.globalAlpha = 1;
+        g.fillStyle = "#92400e"; g.fillText(s, lx + 3, y0 + 9);
+      }
+    }
+  }
+  g.restore();
+}
+/** ツールチップ用: カーソル付近 (±5 px) のメモ */
+function notesTip(t, pw){
+  const tol = (view.t1 - view.t0) / Math.max(1, pw) * 5;
+  return NOTES.filter(n => Math.abs(n.t - t) <= tol).map(n => `<div style="color:#b45309">メモ ${fmtT(n.t, true).slice(11)}: ${nEsc(n.text)}</div>`).join("");
+}
+function notesList(){
+  const el = $("noteList"); if (!el) return;
+  el.innerHTML = NOTES.length ? NOTES.slice().reverse().map(n =>
+    `<div class="noteItem"><span class="nt" data-id="${nEsc(n.id)}" title="この時刻を表示">${fmtT(n.t, true)}</span><span class="nx">${nEsc(n.text)}</span>${RO ? "" : `<button data-del="${nEsc(n.id)}">削除</button>`}</div>`).join("")
+    : `<div class="hint">メモはまだありません</div>`;
+}
+function notesOpen(){
+  const p = $("notePanel"); p.hidden = !p.hidden; if (p.hidden) return;
+  $("noteT").value = nLocal(NOTE_DEFAULT_T()); $("noteTx").focus(); notesLoad();
+}
+$("noteBtn").onclick = notesOpen;
+try{ const v = localStorage.getItem("skyvue.noteMode"); if (v) $("noteMode").value = v; }catch(e){}
+$("noteMode").addEventListener("change", ()=>{ try{ localStorage.setItem("skyvue.noteMode", $("noteMode").value); }catch(e){} drawAll(); });
+$("noteClose").onclick = ()=> $("notePanel").hidden = true;
+$("noteAdd").onclick = ()=>{
+  const tx = $("noteTx").value.trim(), t = Date.parse($("noteT").value + "Z");
+  if (!tx){ $("noteTx").focus(); return; }
+  if (!isFinite(t)){ toast("時刻を入力してください"); return; }
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  $("noteTx").value = "";
+  notesSave(list => list.concat([{id, t, text: tx}]));
+};
+$("noteTx").addEventListener("keydown", ev=>{ if (ev.key === "Enter") $("noteAdd").click(); });
+$("noteList").addEventListener("click", ev=>{
+  const del = ev.target.dataset.del, go = ev.target.dataset.id;
+  if (del){ if (confirm("このメモを削除しますか？")) notesSave(list => list.filter(n => n.id !== del)); }
+  else if (go){ const n = NOTES.find(x => x.id === go); if (n && typeof panTo === "function"){ panTo(n.t - (view.t1 - view.t0)/2); drawAll(); } }
+});
+
+// ======================================================================
+//  Excel 出力: 読み込んだ生データの比較結果を .xlsx で書き出す (外部ライブラリなし。ブラウザ内で作成)
+//  シート: 条件 / 統計 / 照合ペア / A 全電文 / B 全電文 / A プロファイル / B プロファイル
+// ======================================================================
+const XL_COLS = []; function xlCol(i){ if (XL_COLS[i]) return XL_COLS[i]; let s = "", n = i + 1; while (n){ const m = (n-1) % 26; s = String.fromCharCode(65+m) + s; n = (n-1-m)/26; } return XL_COLS[i] = s; }
+const xlEsc = s => String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+/** セル 1 つ。null・空文字・NaN は出力しない (空欄)。{d: 時刻 ms} は日時、{v: 数値, s: 書式} は書式付きの数値 */
+function xlCell(v, ref, bold){
+  if (v === null || v === undefined || v === "" || (typeof v === "number" && !isFinite(v))) return "";
+  if (typeof v === "object"){
+    if ("d" in v) return isFinite(v.d) ? `<c r="${ref}" s="2"><v>${(v.d/86400000 + 25569).toFixed(8)}</v></c>` : "";
+    return isFinite(v.v) ? `<c r="${ref}" s="${v.s || 0}"><v>${v.v}</v></c>` : "";
+  }
+  if (typeof v === "number") return `<c r="${ref}"${bold ? ' s="1"' : ""}><v>${v}</v></c>`;
+  return `<c r="${ref}" t="inlineStr"${bold ? ' s="1"' : ""}><is><t xml:space="preserve">${xlEsc(v)}</t></is></c>`;
+}
+/** シート 1 枚の XML。rows: 行 (値の配列) の配列。opt.head: 太字にする行番号 (0 始まり)、freeze: [列, 行]、widths: 列幅 */
+function xlSheet(rows, opt = {}){
+  const out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'];
+  const [fx, fy] = opt.freeze || [0, 1];
+  if (fx || fy) out.push(`<sheetViews><sheetView workbookViewId="0"><pane${fx ? ` xSplit="${fx}"` : ""}${fy ? ` ySplit="${fy}"` : ""} topLeftCell="${xlCol(fx)}${fy+1}" activePane="${fx && fy ? "bottomRight" : fy ? "bottomLeft" : "topRight"}" state="frozen"/></sheetView></sheetViews>`);
+  if (opt.widths) out.push("<cols>" + opt.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("") + "</cols>");
+  out.push("<sheetData>");
+  const head = new Set(opt.head || [0]);
+  for (let ri = 0; ri < rows.length; ri++){
+    const row = rows[ri], r = ri + 1, b = head.has(ri); let s = `<row r="${r}">`;
+    for (let ci = 0; ci < row.length; ci++) s += xlCell(row[ci], xlCol(ci) + r, b);
+    out.push(s + "</row>");
+  }
+  out.push("</sheetData>" + (opt.drawing ? '<drawing r:id="rId1"/>' : "") + "</worksheet>");
+  return out.join("");
+}
+/** 散布図 (Excel のグラフ)。series: [{name, x: 範囲, y: 範囲, color, line}] (範囲は "'シート'!$A$2:$A$100")。x 軸が日時なら xDate */
+function xlScatter(title, series, opt = {}){
+  const tx = t => `<c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="${opt.tsz || 1000}" b="0"/></a:pPr><a:r><a:rPr lang="ja-JP" sz="${opt.tsz || 1000}" b="0"/><a:t>${xlEsc(t)}</a:t></a:r></a:p></c:rich></c:tx>`;
+  const axTitle = t => t ? `<c:title>${tx(t)}<c:overlay val="0"/></c:title>` : "";
+  const sc = (mn, mx) => `<c:scaling><c:orientation val="minMax"/>${mx !== undefined ? `<c:max val="${mx}"/>` : ""}${mn !== undefined ? `<c:min val="${mn}"/>` : ""}</c:scaling>`;
+  const ser = series.map((s,i)=>`<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xlEsc(s.name)}</c:v></c:tx>` +
+    (s.line ? `<c:spPr><a:ln w="15875"><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill>${s.dash ? '<a:prstDash val="dash"/>' : ""}</a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`
+            : `<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="${s.size || 3}"/><c:spPr><a:solidFill><a:srgbClr val="${s.color}"><a:alpha val="70000"/></a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>`) +
+    `<c:xVal><c:numRef><c:f>${xlEsc(s.x)}</c:f></c:numRef></c:xVal><c:yVal><c:numRef><c:f>${xlEsc(s.y)}</c:f></c:numRef></c:yVal><c:smooth val="0"/></c:ser>`).join("");
+  return '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/>' +
+    `<c:chart><c:title>${tx(title).replace(/sz="1000"/g, 'sz="1200"')}<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>` +
+    `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${ser}<c:axId val="101"/><c:axId val="102"/></c:scatterChart>` +
+    `<c:valAx><c:axId val="101"/>${sc(opt.xmin, opt.xmax)}<c:delete val="0"/><c:axPos val="b"/>${axTitle(opt.xTitle)}<c:numFmt formatCode="${opt.xDate ? "m/d hh:mm" : "General"}" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="102"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/>${opt.xUnit ? `<c:majorUnit val="${opt.xUnit}"/>` : ""}</c:valAx>` +
+    `<c:valAx><c:axId val="102"/>${sc(opt.ymin, opt.ymax)}<c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>${axTitle(opt.yTitle)}<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="101"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>` +
+    `</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+}
+const XL_CRC = (()=>{ const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function xlCrc32(u8){ let c = 0xFFFFFFFF; for (let i=0;i<u8.length;i++) c = XL_CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function xlDeflate(u8){
+  if (typeof CompressionStream === "undefined") return null;
+  try{ const st = new Blob([u8]).stream().pipeThrough(new CompressionStream("deflate-raw")); return new Uint8Array(await new Response(st).arrayBuffer()); }catch(e){ return null; }
+}
+/** ZIP (xlsx の入れ物) を作る。圧縮できないブラウザでは無圧縮 */
+async function xlZip(files){
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const f of files){
+    const nm = enc.encode(f.name), crc = xlCrc32(f.data), z = await xlDeflate(f.data), m = z ? 8 : 0, body = z || f.data;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, m, true);
+    lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, body.length, true); lh.setUint32(22, f.data.length, true); lh.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(lh.buffer), nm, body);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, m, true);
+    ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, body.length, true); ch.setUint32(24, f.data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(new Uint8Array(ch.buffer), nm);
+    off += 30 + nm.length + body.length;
+  }
+  const cs = cen.reduce((a,b)=>a+b.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+/** シートの一覧 [{name, xml}] から .xlsx を作る */
+async function xlBook(sheets){
+  const enc = new TextEncoder(), X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files = [
+    {name: "[Content_Types].xml", data: enc.encode(X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("") + '</Types>')},
+    {name: "_rels/.rels", data: enc.encode(X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')},
+    {name: "xl/workbook.xml", data: enc.encode(X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      sheets.map((s,i)=>`<sheet name="${xlEsc(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("") + '</sheets></workbook>')},
+    {name: "xl/_rels/workbook.xml.rels", data: enc.encode(X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("") +
+      `<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`)},
+    {name: "xl/styles.xml", data: enc.encode(X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd hh:mm:ss"/></numFmts>' +
+      '<fonts count="2"><font><sz val="11"/><name val="游ゴシック"/></font><font><b/><sz val="11"/><name val="游ゴシック"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5">' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')},
+  ];
+  sheets.forEach((s,i)=> files.push({name: `xl/worksheets/sheet${i+1}.xml`, data: enc.encode(s.xml)}));
+  // グラフ (シートに貼る Excel のグラフ)。sheet.charts: [{xml, from:[列,行], to:[列,行]}]
+  let nd = 0, nc = 0; const ct = [];
+  sheets.forEach((s,i)=>{
+    if (!s.charts || !s.charts.length) return;
+    nd++; ct.push(`<Override PartName="/xl/drawings/drawing${nd}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`);
+    files.push({name: `xl/worksheets/_rels/sheet${i+1}.xml.rels`, data: enc.encode(X + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${nd}.xml"/></Relationships>`)});
+    const anchors = [], rels = [];
+    s.charts.forEach((c,k)=>{
+      nc++; ct.push(`<Override PartName="/xl/charts/chart${nc}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`);
+      files.push({name: `xl/charts/chart${nc}.xml`, data: enc.encode(X + c.xml)});
+      rels.push(`<Relationship Id="rId${k+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${nc}.xml"/>`);
+      const pt = (tag, [cc, rr]) => `<xdr:${tag}><xdr:col>${cc}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${rr}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:${tag}>`;
+      anchors.push(`<xdr:twoCellAnchor>${pt("from", c.from)}${pt("to", c.to)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${k+2}" name="グラフ ${k+1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${k+1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`);
+    });
+    files.push({name: `xl/drawings/drawing${nd}.xml`, data: enc.encode(X + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + anchors.join("") + '</xdr:wsDr>')});
+    files.push({name: `xl/drawings/_rels/drawing${nd}.xml.rels`, data: enc.encode(X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.join("") + '</Relationships>')});
+  });
+  if (ct.length) files[0].data = enc.encode(new TextDecoder().decode(files[0].data).replace("</Types>", ct.join("") + "</Types>"));
+  return xlZip(files);
+}
+
+// ---- 出力する内容
+const XL_CAT = {C:"雲", V:"鉛直視程", N:"なし", X:"欠測"};
+const XL_WA = {"0":"", "W":"警告", "A":"警報"};
+const XL_BW = ["", "ON", "ON (ヒータ)"];
+function xlIdx(D, t0, t1){ const o = []; for (let j=0;j<D.t.length;j++) if (D.t[j] >= t0 && D.t[j] <= t1) o.push(j); return o; }
+const xlH = v => (v === null || v === undefined || v < 0) ? null : Math.round(v * UF());
+const xlR = (v, d) => isFinite(v) ? {v: +v.toFixed(d), s: d ? 3 : 0} : null;
+/** 統計 (画面の「比較結果」と同じ計算を、指定期間で) */
+function xlStats(t0, t1){
+  const A = S.A.D, B = S.B.D;
+  const cnt = D => { let n=0, bad=0, miss=0; for (let j=0;j<D.t.length;j++){ if (D.t[j]<t0||D.t[j]>t1) continue; n++; if (!D.crc[j]) bad++; if (D.st[j]==="/") miss++; } return {n, bad, miss}; };
+  const C = {}; ["C","V","N"].forEach(x=>["C","V","N"].forEach(y=>C[x+y]=0)); let np = 0, nAll = 0; const diffs = [];
+  for (const [i,k] of pairs){ const t = A.t[i]; if (t<t0||t>t1) continue; nAll++;
+    const x = cat(A.st[i]), y = cat(B.st[k]); if (x!=="X" && y!=="X"){ C[x+y]++; np++; }
+    if ("123".includes(A.st[i]) && "123".includes(B.st[k])) diffs.push([A.h[i*3], B.h[k*3]]); }
+  const ds = diffs.map(d=>(d[0]-d[1])*UF()), n = ds.length;
+  const mean = n ? ds.reduce((s,v)=>s+v,0)/n : NaN, sd = n>1 ? Math.sqrt(ds.reduce((s,v)=>s+(v-mean)**2,0)/(n-1)) : NaN;
+  const rmse = n ? Math.sqrt(ds.reduce((s,v)=>s+v*v,0)/n) : NaN, med = n ? [...ds].sort((a,b)=>a-b)[n>>1] : NaN;
+  const OUT = UNIT === "ft" ? 1500 : 500, di = ds.filter(v=>Math.abs(v)<=OUT), ni = di.length;
+  const meanI = ni ? di.reduce((s,v)=>s+v,0)/ni : NaN, sdI = ni>1 ? Math.sqrt(di.reduce((s,v)=>s+(v-meanI)**2,0)/(ni-1)) : NaN;
+  const dTol = +$("dTol").value, within = n ? ds.filter(v=>Math.abs(v)<=dTol).length/n*100 : NaN;
+  let r = NaN; if (n>2){ const ma = diffs.reduce((s,d)=>s+d[0],0)/n, mb = diffs.reduce((s,d)=>s+d[1],0)/n; let sab=0, saa=0, sbb=0;
+    for (const d of diffs){ sab += (d[0]-ma)*(d[1]-mb); saa += (d[0]-ma)**2; sbb += (d[1]-mb)**2; } r = sab/Math.sqrt(saa*sbb); }
+  return {ca: cnt(A), cb: cnt(B), C, np, nAll, agree: np ? (C.CC+C.VV+C.NN)/np*100 : NaN, n, mean, med, sd, rmse, OUT, meanI, sdI, nOut: n-ni, dTol, within, r};
+}
+function xlSlotInfo(sl){ const D = sl.D; return [devName(sl), sl.source || "", D.msg, D.n ? `${D.res} m × ${D.n}` : "プロファイルなし", D.interval]; }
+async function xlExport(){
+  const t0 = Date.parse($("xlsT0").value + "Z"), t1 = Date.parse($("xlsT1").value + "Z");
+  if (!isFinite(t0) || !isFinite(t1) || t1 <= t0){ toast("期間を正しく指定してください"); return; }
+  const msg = m => { $("xlsMsg").textContent = m; return new Promise(r=>setTimeout(r, 30)); };
+  $("xlsGo").disabled = true;
+  try{
+    if (pairsDirty) computePairs();
+    const A = S.A.D, B = S.B.D, U = UNIT, nA = devName(S.A), nB = devName(S.B), sheets = [];
+    // 条件
+    await msg("条件・統計…");
+    const st = xlStats(t0, t1);
+    const memo = (typeof NOTES !== "undefined" ? NOTES : []).filter(n=>n.t>=t0 && n.t<=t1);
+    const info = [["項目", "値"],
+      ["作成日時", fmtT(Date.now() - new Date().getTimezoneOffset()*60e3, true)], ["ビューア", $("verTxt") ? $("verTxt").textContent : ""],
+      ["期間 開始", {d: t0}], ["期間 終了", {d: t1}], ["高さの単位", U],
+      ["照合の許容 [s]", +(tolMs()/1000).toFixed(1)], ["第1雲底の差の許容幅 [" + U + "]", st.dTol],
+      [], ["", "A", "B"], ["機器名", nA, nB], ["読み込んだファイル", S.A.source || "", S.B.source || ""],
+      ["電文 (MSG)", A.msg, B.msg], ["プロファイル", A.n ? `${A.res} m × ${A.n}` : "なし", B.n ? `${B.res} m × ${B.n}` : "なし"], ["出力間隔 [s]", A.interval, B.interval],
+      [], ["時刻", "読み込んだログの受信時刻 (受信 PC の時計) をそのまま使用"],
+      ["高さ", `電文の値を ${U} で表示 (電文が ft の機器は ft のまま、m の機器は換算)。状態 4 (全遮蔽) の第1雲底欄は鉛直視程、第2雲底欄は最高信号高度`],
+      ["プロファイル", "β = 電文の値 × 100 / スケール [×10⁻⁸ sr⁻¹ m⁻¹]。距離補正済み・傾斜未補正。CRC NG の電文は空欄。固定ノイズ除去は適用しない"],
+      ["照合", "出力間隔の長い方の各電文に、もう一方の最も近い電文を対応させる (許容内のみ)"]];
+    if (memo.length){ info.push([], ["メモ (期間内)"]); memo.forEach(n=>info.push([{d: n.t}, n.text])); }
+    sheets.push({name: "条件", xml: xlSheet(info, {head: [0, 9], widths: [26, 60, 40]})});
+    if ($("xlsStats").checked){
+      const f = (v,d=0) => xlR(v, d);
+      const rows = [["項目", "値", "単位・備考"],
+        ["A 電文数", st.ca.n, `CRC NG ${st.ca.bad} / 欠測 ${st.ca.miss}`], ["B 電文数", st.cb.n, `CRC NG ${st.cb.bad} / 欠測 ${st.cb.miss}`],
+        ["照合ペア数", st.nAll, `許容 ±${(tolMs()/1000).toFixed(0)} s`], ["検出の一致", f(st.agree,1), `% (どちらかが欠測の ${st.nAll - st.np} 組を除く ${st.np} 組)`],
+        [], ["検出の分割表", "B: 雲", "B: 鉛直視程", "B: なし"],
+        ["A: 雲", st.C.CC, st.C.CV, st.C.CN], ["A: 鉛直視程", st.C.VC, st.C.VV, st.C.VN], ["A: なし", st.C.NC, st.C.NV, st.C.NN],
+        [], ["第1雲底の差 A − B", "値", "単位・備考"],
+        ["組数 (両方が雲底を検出)", st.n, ""], ["平均", f(st.mean,1), U], ["中央値", f(st.med,1), U], ["標準偏差 σ", f(st.sd,1), U], ["RMSE", f(st.rmse,1), U],
+        [`平均 (|差|≤${st.OUT} ${U})`, f(st.meanI,1), `${U} (別の層を拾った ${st.nOut} 組を除く)`], [`σ (|差|≤${st.OUT} ${U})`, f(st.sdI,1), U],
+        [`±${st.dTol} ${U} 以内の割合`, f(st.within,1), "%"], ["相関係数 r", f(st.r,3), ""]];
+      sheets.push({name: "統計", xml: xlSheet(rows, {head: [0, 6, 11], widths: [30, 14, 14, 14]})});
+    }
+    let pairRows = 0;
+    const wantChart = $("xlsChart").checked;
+    if ($("xlsPairs").checked || wantChart){
+      await msg("照合ペア…");
+      const rows = [["時刻 A", "時刻 B", "時刻差 [s]", "A 状態", "A 第1雲底/VV [" + U + "]", "A 第2雲底 [" + U + "]", "A 第3雲底 [" + U + "]",
+        "B 状態", "B 第1雲底/VV [" + U + "]", "B 第2雲底 [" + U + "]", "B 第3雲底 [" + U + "]", "A 検出", "B 検出", "検出一致", "第1雲底の差 A−B [" + U + "]",
+        "A 窓透過率 [%]", "B 窓透過率 [%]", "A 背景光 [mV]", "B 背景光 [mV]", "A 警告", "B 警告", "A CRC", "B CRC", "A ブロワ", "B ブロワ",
+        "A 第1雲底 (雲のみ) [" + U + "]", "B 第1雲底 (雲のみ) [" + U + "]"]];
+      for (const [i,k] of pairs){ const t = A.t[i]; if (t<t0||t>t1) continue;
+        const x = cat(A.st[i]), y = cat(B.st[k]), both = "123".includes(A.st[i]) && "123".includes(B.st[k]);
+        rows.push([{d: A.t[i]}, {d: B.t[k]}, +((A.t[i]-B.t[k])/1000).toFixed(1), A.st[i], xlH(A.h[i*3]), xlH(A.h[i*3+1]), xlH(A.h[i*3+2]),
+          B.st[k], xlH(B.h[k*3]), xlH(B.h[k*3+1]), xlH(B.h[k*3+2]), XL_CAT[x], XL_CAT[y], (x==="X"||y==="X") ? "" : x===y ? "一致" : "不一致",
+          both ? Math.round((A.h[i*3]-B.h[k*3])*UF()) : null, A.tr[i], B.tr[k], A.bl[i], B.bl[k], XL_WA[A.wa[i]] ?? A.wa[i], XL_WA[B.wa[k]] ?? B.wa[k],
+          A.crc[i] ? "OK" : "NG", B.crc[k] ? "OK" : "NG", XL_BW[A.bw[i]] || "", XL_BW[B.bw[k]] || "",
+          "123".includes(A.st[i]) ? xlH(A.h[i*3]) : null, "123".includes(B.st[k]) ? xlH(B.h[k*3]) : null]); pairRows = rows.length - 1; }
+      sheets.push({name: "照合ペア", xml: xlSheet(rows, {freeze: [1, 1], widths: [20, 20, 9, 7, 12, 12, 12, 7, 12, 12, 12, 9, 9, 9, 14, 10, 10, 10, 10, 7, 7, 6, 6, 9, 9, 14, 14]})});
+    }
+    if (wantChart && pairRows > 0){
+      await msg("グラフ…");
+      const n = pairRows + 1, R = c => `'照合ペア'!$${c}$2:$${c}$${n}`, G = c => `'グラフ'!$${c}$3:$${c}$4`;
+      const tA = 0, colA = "2563EB", colB = "EA580C";
+      const x0 = t0/86400000 + 25569, x1 = t1/86400000 + 25569, span = x1 - x0;
+      const xUnit = [1/144, 1/48, 1/24, 3/24, 6/24, 0.5, 1, 2, 7, 14, 30].find(u => span/u <= 8) || 30;
+      let hmax = 0; for (const [i,k] of pairs){ const t = A.t[i]; if (t<t0||t>t1) continue; for (const v of [A.h[i*3], B.h[k*3]]) if (v > 0 && v*UF() > hmax) hmax = v*UF(); }
+      hmax = Math.ceil(hmax/1000)*1000 || 1000;
+      const tol = +$("dTol").value;
+      const rows = [["比較グラフ (データは「照合ペア」シート。右の表はグラフ用の補助線)", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "補助線", "x", "y", "x", "y", "x", "y"],
+        [], ];
+      rows[1][21] = ""; rows[1][22] = "1:1 線 x"; rows[1][23] = "1:1 線 y"; rows[1][24] = "+許容 x"; rows[1][25] = "+許容 y"; rows[1][26] = "−許容 x"; rows[1][27] = "−許容 y";
+      rows.push(Object.assign(new Array(28).fill(null), {22: 0, 23: 0, 24: {v: x0, s: 0}, 25: tol, 26: {v: x0, s: 0}, 27: -tol}));
+      rows.push(Object.assign(new Array(28).fill(null), {22: hmax, 23: hmax, 24: {v: x1, s: 0}, 25: tol, 26: {v: x1, s: 0}, 27: -tol}));
+      const T = {xmin: x0, xmax: x1, xDate: true, xUnit};
+      const charts = [
+        {xml: xlScatter("第1雲底の時系列 (雲を検出した電文)", [{name: `A ${nA}`, x: R("A"), y: R("Z"), color: colA}, {name: `B ${nB}`, x: R("A"), y: R("AA"), color: colB}], {...T, ymin: 0, yTitle: `第1雲底 [${U}]`}), from: [0, 2], to: [10, 24]},
+        {xml: xlScatter(`第1雲底の散布図 (A: 縦 / B: 横)`, [{name: "照合ペア", x: R("AA"), y: R("Z"), color: colA}, {name: "1:1", x: G("W"), y: G("X"), color: "6B7280", line: true, dash: true}], {xmin: 0, xmax: hmax, ymin: 0, ymax: hmax, xTitle: `B ${nB} [${U}]`, yTitle: `A ${nA} [${U}]`}), from: [11, 2], to: [19, 24]},
+        {xml: xlScatter(`第1雲底の差 A − B (許容幅 ±${tol} ${U})`, [{name: "A − B", x: R("A"), y: R("O"), color: "7C3AED"}, {name: `+${tol}`, x: G("Y"), y: G("Z"), color: "16A34A", line: true, dash: true}, {name: `−${tol}`, x: G("AA"), y: G("AB"), color: "16A34A", line: true, dash: true}], {...T, yTitle: `差 [${U}]`}), from: [0, 25], to: [10, 47]},
+        {xml: xlScatter("窓透過率", [{name: `A ${nA}`, x: R("A"), y: R("P"), color: colA, size: 2}, {name: `B ${nB}`, x: R("A"), y: R("Q"), color: colB, size: 2}], {...T, yTitle: "窓透過率 [%]"}), from: [11, 25], to: [19, 47]},
+        {xml: xlScatter("背景光", [{name: `A ${nA}`, x: R("A"), y: R("R"), color: colA, size: 2}, {name: `B ${nB}`, x: R("A"), y: R("S"), color: colB, size: 2}], {...T, ymin: 0, yTitle: "背景光 [mV]"}), from: [0, 48], to: [10, 70]},
+      ];
+      sheets.splice(1, 0, {name: "グラフ", xml: xlSheet(rows, {freeze: [0, 0], head: [0, 1], drawing: true}), charts});
+    }
+    for (const [key, sl] of [["A", S.A], ["B", S.B]]){
+      if (!$("xlsAll" + key).checked) continue;
+      await msg(`${key} の全電文…`);
+      const D = sl.D, rows = [["時刻", "MSG", "状態", "状態の意味", "警告", "第1雲底/VV [" + U + "]", "第2雲底/最高信号 [" + U + "]", "第3雲底 [" + U + "]",
+        "窓透過率 [%]", "背景光 [mV]", "レーザ温度 [°C]", "レーザ出力 [%]", "傾斜 [°]", "スケール [%]", "flags", "CRC", "ブロワ"]];
+      for (const j of xlIdx(D, t0, t1)) rows.push([{d: D.t[j]}, D.mg[j], D.st[j], STATUS_TEXT[D.st[j]] || "", XL_WA[D.wa[j]] ?? D.wa[j],
+        xlH(D.h[j*3]), xlH(D.h[j*3+1]), xlH(D.h[j*3+2]), D.tr[j], D.bl[j], D.lt[j], D.en[j], D.ti[j], D.scl[j], D.fl[j], D.crc[j] ? "OK" : "NG", XL_BW[D.bw[j]] || ""]);
+      sheets.push({name: `${key} 全電文 (${devName(sl)})`.slice(0, 31).replace(/[\[\]:*?\/\\]/g, "_"), xml: xlSheet(rows, {freeze: [1, 1], widths: [20, 6, 6, 22, 7, 13, 16, 12, 10, 10, 12, 12, 8, 10, 15, 6, 10]})});
+    }
+    for (const [key, sl] of [["A", S.A], ["B", S.B]]){
+      if (!$("xlsProf" + key).checked) continue;
+      const D = sl.D; if (!D.n){ toast(`${key} にプロファイルがありません`); continue; }
+      await msg(`${key} のプロファイル…`);
+      const rows = [["時刻 \\ 高さ [" + U + "]", "状態", ...Array.from({length: D.n}, (_, i)=>Math.round((i+.5)*D.res*UF()))]];
+      for (const j of xlIdx(D, t0, t1)){
+        const row = [{d: D.t[j]}, D.st[j]];
+        if (D.crc[j]){ const sc = D.scl[j] || 100; for (let i=0;i<D.n;i++) row.push(Math.round(D.raw[j*D.n+i]*100/sc)); }
+        rows.push(row);
+      }
+      sheets.push({name: `${key} プロファイル (${devName(sl)})`.slice(0, 31).replace(/[\[\]:*?\/\\]/g, "_"), xml: xlSheet(rows, {freeze: [2, 1], widths: [20, 6]})});
+    }
+    await msg("Excel ファイルを作成中…");
+    const blob = await xlBook(sheets);
+    const ymdhm = t => fmtT(t).replace(/[-: ]/g, "").slice(0, 12);
+    const name = `シーロメータ比較_${nA}_${nB}_${ymdhm(t0)}-${ymdhm(t1)}.xlsx`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 60e3);
+    await msg(`書き出しました: ${name} (${(blob.size/1e6).toFixed(1)} MB)`);
+  }catch(e){ toast("Excel 出力に失敗しました: " + xlEsc(e.message)); await msg(""); }
+  finally{ $("xlsGo").disabled = false; }
+}
+function xlsInfo(){
+  const t0 = Date.parse($("xlsT0").value + "Z"), t1 = Date.parse($("xlsT1").value + "Z");
+  if (!isFinite(t0) || !isFinite(t1)){ $("xlsInfo").textContent = ""; return; }
+  if (pairsDirty) computePairs();
+  const nA = xlIdx(S.A.D, t0, t1).length, nB = xlIdx(S.B.D, t0, t1).length, np = pairs.filter(([i])=>S.A.D.t[i]>=t0 && S.A.D.t[i]<=t1).length;
+  const cells = ($("xlsProfA").checked ? nA*S.A.D.n : 0) + ($("xlsProfB").checked ? nB*S.B.D.n : 0);
+  $("xlsInfo").textContent = `期間内: A ${nA} 電文 / B ${nB} 電文 / 照合ペア ${np} 組` + (cells ? ` / プロファイル 約 ${(cells/1e4).toFixed(0)} 万セル (大きいと Excel で開くのに時間がかかります)` : "");
+}
+function xlsSetRange(t0, t1){ $("xlsT0").value = nLocal(t0); $("xlsT1").value = nLocal(t1); xlsInfo(); }
+$("xlsBtn").onclick = ()=>{
+  const p = $("xlsPanel"); p.hidden = !p.hidden; if (p.hidden) return;
+  if (!S.A.D.t.length && !S.B.D.t.length){ toast("データがありません。ログを開くか受信してください"); p.hidden = true; return; }
+  const f = fullRange(); xlsSetRange(Math.max(view.t0, f.t0), Math.min(view.t1, f.t1));
+};
+$("xlsClose").onclick = ()=> $("xlsPanel").hidden = true;
+$("xlsView").onclick = ()=>{ const f = fullRange(); xlsSetRange(Math.max(view.t0, f.t0), Math.min(view.t1, f.t1)); };
+$("xlsAll").onclick = ()=>{ const f = fullRange(); xlsSetRange(f.t0, f.t1); };
+["xlsT0","xlsT1","xlsProfA","xlsProfB"].forEach(id=>$(id).addEventListener("change", xlsInfo));
+$("xlsGo").onclick = xlExport;
+
+
+// ======================================================================
+//  比較の詳細 (右下の「比較結果」をクリックで開く)
+// ======================================================================
+function cmpRangeT(){ return [view.t0, view.t1]; }      // 対象は常に画面の表示範囲 (範囲外は比較しない)
+function cmpDiffs(t0, t1){ const A=S.A.D, B=S.B.D, out=[];
+  for (const [i,k] of pairs){ const t=A.t[i]; if (t<t0||t>t1) continue;
+    if ("123".includes(A.st[i]) && "123".includes(B.st[k]) && A.h[i*3] >= 0 && B.h[k*3] >= 0) out.push([t, A.h[i*3], B.h[k*3]]); }
+  return out; }
+function cmpOpen(){ $("cmpModal").hidden = false; $("cmpTol").value = $("dTol").value; $("cmpTolU").textContent = UNIT; cmpDraw(); }
+function cmpDraw(){
+  if ($("cmpModal").hidden) return;
+  if (pairsDirty) computePairs();
+  const [t0, t1] = cmpRangeT(), diffs = cmpDiffs(t0, t1), nA = devName(S.A), nB = devName(S.B);
+  $("cmpInfo").textContent = `対象: 画面の表示範囲 ${fmtT(t0)} 〜 ${fmtT(t1)} ・ 2 台とも雲を検出した照合ペア ${diffs.length} 組 ・ A = ${nA}、B = ${nB} ・ 一致の基準 ±${$("dTol").value} ${UNIT}`;
+  scatterPlot($("cmpSc"), diffs, true);
+  const tol = +$("dTol").value || 0, OUT = UNIT === "ft" ? 1500 : 500;
+  const D = diffs.map(d => [(d[1]-d[2])*UF(), d[2]*UF()]);                  // [差, B の高さ] (表示単位)
+  const same = D.filter(x => Math.abs(x[0]) <= OUT), other = D.filter(x => Math.abs(x[0]) > OUT);
+  const med = a => { if (!a.length) return NaN; const b = [...a].sort((x,y)=>x-y); return b[b.length>>1]; };
+  const f0 = v => isNaN(v) ? "—" : (v > 0 ? "+" : "") + v.toFixed(0), pc = (v,n) => n ? ` <span class="hint">(${(v/n*100).toFixed(0)}%)</span>` : "";
+  // 列の並びは差の分布グラフ・散布図と同じ: 左 = A の方が高い、右 = A の方が低い
+  const sg = v => isNaN(v) ? "—" : (v > 0 ? "+" : "") + v.toFixed(0);
+  const row = (lab, L) => { const m = metricsOf(L.map(x=>x[0])), n = m.n;
+    return `<tr><td>${lab}</td><td>${n}</td><td>${sg(m.med)}</td><td>${sg(m.mean)}</td><td>${isNaN(m.mae)?"—":m.mae.toFixed(0)}</td><td>${isNaN(m.rmse)?"—":m.rmse.toFixed(0)}</td><td><b>${isNaN(m.agree)?"—":m.agree.toFixed(1)+" %"}</b></td>
+      <td class="hi">${m.hi}${pc(m.hi,n)}</td><td>${m.eq}</td><td class="lo">${m.lo}${pc(m.lo,n)}</td><td><span class="hi">${m.hiB}</span> / <span class="lo">${m.loB}</span></td></tr>`; };
+  const head = `<tr><th></th><th>組数</th><th>中央値</th><th>平均</th><th>MAE</th><th>RMSE</th><th>一致率</th><th>高い</th><th>差0</th><th>低い</th><th>基準超 高/低</th></tr>`;
+  const bands = UNIT === "ft" ? [0, 1000, 3000, 6000, Infinity] : [0, 300, 900, 1800, Infinity];
+  const bl = (a, b) => b === Infinity ? `${a} ${UNIT} 以上` : `${a}〜${b} ${UNIT}`;
+  $("cmpTables").innerHTML = `
+    <div class="cmpTtl">まとめ <span class="hint">差 = A (${nA}) − B (${nB}) [${UNIT}]・高い / 低い = ${nA} の方が高い / 低い・一致率 = |差| ≤ ${tol} ${UNIT}</span></div>
+    <table>${head}${row("全部", D)}${row(`同じ層 (±${OUT} 以内)`, same)}</table>
+    <div class="cmpTtl">雲底の高さ別 <span class="hint">同じ層の組。高さは B (${nB}) の値で区分</span></div>
+    <table>${head}${bands.slice(0,-1).map((a,i) => row(bl(a, bands[i+1]), same.filter(x => x[1] >= a && x[1] < bands[i+1]))).join("")}</table>
+    <div class="cmpTtl">別の層を拾った組 <span class="hint">差が ±${OUT} ${UNIT} を超えた組</span></div>
+    <table><tr><td>組数</td><td>${other.length}</td><td>${nA} が上の層 ${other.filter(x=>x[0]>0).length}</td><td>${nA} が下の層 ${other.filter(x=>x[0]<0).length}</td></tr></table>
+    `;
+  // 表が収まるように文字の大きさを調整 (分布グラフの高さを最低 170 px 残す。スクロールバーは出さない)。残りの高さは分布グラフが使う
+  { const box = $("cmpTables"), col = $("cmpRight"); let fz = 15; box.style.fontSize = fz + "px";
+    const over = () => col.scrollHeight > col.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
+    while (over() && fz > 8){ fz -= 0.5; box.style.fontSize = fz + "px"; } }
+  cmpHist(same.map(x => x[0]), OUT, tol);
+  const tr = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+  $("cmpDefBox").innerHTML = `<b style="font-size:15px">指標の定義</b><button style="float:right" onclick="$('cmpDefBox').hidden=true">×</button><table>
+    ${tr("対象", `画面の表示範囲内で、2 台の電文が時刻差 ±${(tolMs()/1000).toFixed(0)} 秒以内にそろった組 (照合ペア)`)}
+    ${tr("比較しないもの", "どちらか一方しか電文が無い時刻、CRC NG の電文、別の機器の電文")}
+    ${tr("第1雲底の比較", `照合ペアのうち、2 台とも雲を検出した組`)}
+    ${tr("差", `A − B　(マイナス = ${nA} の方が低い)`)}
+    ${tr("中央値・平均", "差の偏り")}
+    ${tr("MAE", "|差| の平均")}
+    ${tr("RMSE", "差の 2 乗平均の平方根")}
+    ${tr("一致率", `|差| ≤ 一致の基準 (現在 ±${tol} ${UNIT}) の組の割合。基準は「一致の基準」欄で変更できる`)}
+    ${tr("高い / 低い", "差 > 0 / 差 < 0 の組の数 (散布図の赤い破線より上 / 下)")}
+    ${tr("基準超 高 / 低", "そのうち、|差| が一致の基準を超えた組の数")}
+    ${tr("同じ層", `|差| ≤ ${OUT} ${UNIT} の組。これを超える組は、片方が別の高さの層を拾ったとして別に数える`)}
+    ${tr("雲底の高さ別", `B (${nB}) の雲底の高さで区分`)}
+  </table>`;
+
+}
+/** 差の分布 (ヒストグラム)。散布図と向きを合わせて、左 = A の方が高い (差がプラス)、右 = A の方が低い */
+function cmpHist(d, OUT, tol){
+  const cv = $("cmpHist"), dpr=window.devicePixelRatio||1, w=Math.max(10,cv.clientWidth), h=Math.max(10,cv.clientHeight);
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+  const L=60, R=12, T=8, B=40, pw=w-L-R, ph=h-T-B, step = UNIT === "ft" ? 50 : 15, nb = Math.round(2*OUT/step), cnt = new Array(nb).fill(0);
+  for (const v of d){ const i = Math.min(nb-1, Math.max(0, Math.floor((v + OUT)/step))); cnt[i]++; }
+  const mx = Math.max(1, ...cnt), xOf = v => L + (OUT - v)/(2*OUT)*pw, yOf = c => T + ph - c/mx*ph;     // 左がプラス (A の方が高い)
+  g.font = "14px sans-serif";
+  g.fillStyle = "rgba(22,163,74,.12)"; g.fillRect(xOf(-tol), T, xOf(tol)-xOf(-tol), ph);
+  for (let i=0;i<nb;i++){ const v0 = -OUT + i*step; g.fillStyle = v0 + step <= 0 ? "#15803d" : v0 >= 0 ? "#b91c1c" : css("--muted");
+    g.globalAlpha = .75; g.fillRect(xOf(v0+step)+.5, yOf(cnt[i]), Math.max(1, xOf(v0)-xOf(v0+step)-1), T+ph-yOf(cnt[i])); }
+  g.globalAlpha = 1; g.strokeStyle = css("--ink2"); g.beginPath(); g.moveTo(xOf(0)+.5, T); g.lineTo(xOf(0)+.5, T+ph); g.stroke();
+  if (d.length){ const m = [...d].sort((a,b)=>a-b)[d.length>>1];        // 中央値: 濃い色の破線 (棒の赤・緑と見分けられるように)
+    g.strokeStyle = css("--ink"); g.lineWidth = 2; g.setLineDash([6,4]); g.beginPath(); g.moveTo(xOf(m), T); g.lineTo(xOf(m), T+ph); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+    g.font = "bold 15px sans-serif"; const txt = `中央値 ${m > 0 ? "+" : ""}${m.toFixed(0)} ${UNIT}`, tw = g.measureText(txt).width;
+    g.fillStyle = css("--panel"); g.globalAlpha = .9; g.fillRect(xOf(m)+5, T+2, tw+6, 20); g.globalAlpha = 1;
+    g.fillStyle = css("--ink"); g.textAlign = "left"; g.fillText(txt, xOf(m)+8, T+17); g.font = "14px sans-serif"; }
+  g.fillStyle = css("--muted"); g.textAlign = "center";
+  for (let v = -OUT; v <= OUT; v += OUT/3) g.fillText(`${v > 0 ? "+" : ""}${Math.round(v)}`, xOf(v), T+ph+16);
+  g.fillText(`差 A − B [${UNIT}]`, L + pw/2, T+ph+34);
+  g.textAlign = "left"; g.fillStyle = "#b91c1c"; g.fillText(`← ${devName(S.A)} の方が高い`, L+4, T+ph-6); g.textAlign = "right"; g.fillStyle = "#15803d"; g.fillText(`${devName(S.A)} の方が低い →`, L+pw-4, T+ph-6);
+  g.textAlign = "right"; g.fillStyle = css("--muted"); g.fillText(`${mx}`, L-4, T+10); g.fillText("0", L-4, T+ph); g.save(); g.translate(14, T+ph/2); g.rotate(-Math.PI/2); g.textAlign="center"; g.fillText("組数", 0, 0); g.restore();
+}
+$("cSc").addEventListener("click", cmpOpen); $("stats").addEventListener("click", cmpOpen);
+$("cmpClose").onclick = () => $("cmpModal").hidden = true;
+$("cmpDefBtn").onclick = () => $("cmpDefBox").hidden = !$("cmpDefBox").hidden;
+$("cmpTol").addEventListener("change", () => { $("dTol").value = $("cmpTol").value; $("dTol").dispatchEvent(new Event("change", {bubbles:true})); });   // 画面上の段の設定と同じ値 (保存もされる)
+$("cmpModal").addEventListener("click", ev => { if (ev.target === $("cmpModal")) $("cmpModal").hidden = true; });
+addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("cmpModal").hidden) $("cmpModal").hidden = true; });
+new ResizeObserver(() => cmpDraw()).observe($("cmpModal"));
+
+// ---------------------------------------------------------------- 起動
+$("stLegend").innerHTML = "状態: " + Object.entries(STATUS_TEXT).map(([k,v])=>`<span title="${v}"><span class="sw" style="background:${STATUS_COLOR[k]}"></span>${k}</span>`).join(" ");
+(async()=>{
+  // 第1雲底の差の許容幅 (統計の「±○ m 以内」と差のグラフの緑帯)
+  $("tol").closest("label").insertAdjacentHTML("afterend", ` <label title="一致の基準: 2 台の第1雲底の差がこの範囲内なら「一致」とみなす。一致率・差のグラフの緑の帯・散布図の緑の帯に使う">一致の基準 ± <input type="number" id="dTol" value="150" min="0" step="10" style="width:56px"> <span id="dTolU">ft</span></label>`);
+  $("dfSub").insertAdjacentHTML("beforeend", "。緑の帯 = 一致の基準");
+  $("dTol").addEventListener("change", drawAll);
+  uiLoad(); if ($("period").value === "range") $("period").value = "2";   // 開いたときは最新から
+  try{ const u = localStorage.getItem("skyvue.unit"); if (u === "m" || u === "ft") setUnit(u); }catch(e){}
+  periodUi(); buildLut(); buildImage(S.A); buildImage(S.B); drawAll();
+  if (CLOUD){                     // クラウド版: ログインしてから読み込む。状態の確認は 1 分ごと
+    clFromHash(); clLoad();
+    if (!CL.session){ clLogin(); return; }
+    $("setBtn").insertAdjacentHTML("beforebegin", `<button id="clOut" title="${nEsc(CL.session.email || "")}">ログアウト</button>`);
+    $("clOut").onclick = () => { CL.session = null; clSave(); location.reload(); };
+    await poll(); notesLoad();
+    setInterval(poll, 60000);
+    return;
+  }
+  if (location.protocol === "file:"){ $("rxTxt").textContent = "サーバ経由で開いてください (http://…:8080/)"; $("rxDot").className = "dot bad"; return; }
+  await poll(); notesLoad();
+  setInterval(poll, 5000);
+  setInterval(()=>{ if (++notePollN % 6 === 0) notesLoad(); }, 5000);         // 他の PC で書いたメモを 30 秒ごとに反映
+})();
+</script>
+</body>
+</html>
