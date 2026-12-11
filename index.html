@@ -149,7 +149,7 @@ body.rszing,body.rszing *{cursor:row-resize!important;user-select:none}
 </head>
 <body>
 <div class="bar">
-  <h1>シーロメータ比較 <span style="font-weight:400">CS136 / CL31 (データロガー)</span></h1><small class="hint" id="verTxt" title="画面とサーバの Ver.">Ver. 2026-12-10.23</small>
+  <h1>シーロメータ比較 <span style="font-weight:400">CS136 / CL31 (データロガー)</span></h1><small class="hint" id="verTxt" title="画面とサーバの Ver.">Ver. 2026-12-11.1</small>
   <label title="読み込む日数。「最新」は届いたデータの最新日までの日数で、新しいデータが届くと自動で更新。多いほど開くのに時間がかかる">読み込みデータ <select autocomplete="off" id="period">
     <option value="1">最新 1 日</option><option value="2" selected>最新 2 日</option><option value="3">最新 3 日</option><option value="7">最新 7 日</option><option value="14">最新 14 日</option><option value="range">日付を指定…</option></select></label>
   <span id="rangeBox"><input type="date" id="d0"> 〜 <input type="date" id="d1"> <button id="rangeGo" class="primary">表示</button></span>
@@ -1056,10 +1056,14 @@ async function gunzipText(r){
 async function cloudApi(u){
   if (u.startsWith("api/status")){
     const r = await clGet("index.json"); const ix = r ? await r.json() : {latest:{}, days:{}, files:{}, notes:[], time: new Date().toISOString().slice(0,19).replace("T"," ")};
+    const previous = CL.index;
     CL.index = ix;
-    // 前回から変わった日を「changes」にする (画面は変わった日だけ読み直す)
+    // 前回から追加・更新された日を読み直す。
     const changes = []; const files = ix.files || {};
-    for (const [k, v] of Object.entries(files)){ if (CL.stamps[k] !== undefined && CL.stamps[k] !== v){ const m = /^(.+)_(\d{8})$/.exec(k); if (m) changes.push([CL.seq + 1, m[1], m[2]]); } }
+    if (previous) for (const [k, v] of Object.entries(files)){
+      const m = /^(CS136|CL31)_(\d{8})$/.exec(k);
+      if (m && CL.stamps[k] !== v) changes.push([CL.seq + 1, m[1], m[2]]);
+    }
     if (changes.length || !Object.keys(CL.stamps).length) CL.seq++;
     CL.stamps = Object.assign({}, files);
     const st = {app:"SkyVueLogger", version: ix.version || "", host: ix.host || "クラウド", time: ix.time || "", seq: CL.seq, latest: ix.latest || {}, days: ix.days || {}, changes,
@@ -1222,12 +1226,17 @@ async function poll(){
     const st = await (await api("api/status")).json();
     const first = !APP.st; APP.st = st; APP.err = 0;
     if (first && st.readOnly){ RO = true; $("ftpBox").style.display = "none"; $("noteAdd").closest(".row").style.display = "none"; $("setBtn").textContent = "受信状況"; notesList(); }
-    if (first){ $("verTxt").textContent = `Ver. 2026-12-10.23 / サーバ Ver. ${st.version}`; document.title = `シーロメータ比較 - ${st.host}`; }
+    if (first){ $("verTxt").textContent = `Ver. 2026-12-11.1 / サーバ Ver. ${st.version}`; document.title = `シーロメータ比較 - ${st.host}`; }
     statusUi();
     if (st.seq !== APP.seq){
       let reload = first;
-      for (const c of arr(st.changes)){ if (!Array.isArray(c) || c[0] <= APP.seq) continue;
-        APP.cache.delete(c[1] + "|" + c[2]); reload = true; }
+      // 変更通知は [連番, 機器, 日付] の配列。各通知を平坦化しない。
+      const changes = Array.isArray(st.changes) ? st.changes : st.changes?.value;
+      for (const [seq, dev, day] of (changes || []).filter(Array.isArray)){
+        if (seq <= APP.seq) continue;
+        APP.cache.delete(dev + "|" + day);
+        reload = true;
+      }
       APP.seq = st.seq;
       if (first) await loadPeriod(false);
       else if (reload){
