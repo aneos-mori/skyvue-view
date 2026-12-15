@@ -149,7 +149,7 @@ body.rszing,body.rszing *{cursor:row-resize!important;user-select:none}
 </head>
 <body>
 <div class="bar">
-  <h1>シーロメータ比較 <span style="font-weight:400">CS136 / CL31 (データロガー)</span></h1><small class="hint" id="verTxt" title="画面とサーバの Ver.">Ver. 2026-12-11.1</small>
+  <h1>シーロメータ比較 <span style="font-weight:400">CS136 / CL31 (データロガー)</span></h1><small class="hint" id="verTxt" title="画面とサーバの Ver.">Ver. 2026-12-15.1</small>
   <label title="読み込む日数。「最新」は届いたデータの最新日までの日数で、新しいデータが届くと自動で更新。多いほど開くのに時間がかかる">読み込みデータ <select autocomplete="off" id="period">
     <option value="1">最新 1 日</option><option value="2" selected>最新 2 日</option><option value="3">最新 3 日</option><option value="7">最新 7 日</option><option value="14">最新 14 日</option><option value="range">日付を指定…</option></select></label>
   <span id="rangeBox"><input type="date" id="d0"> 〜 <input type="date" id="d1"> <button id="rangeGo" class="primary">表示</button></span>
@@ -1047,6 +1047,14 @@ async function clGet(path){
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   return r;
 }
+/** 閲覧記録: ページを開いたとき (と開いている間 1 時間ごと) に Supabase の access_log 表へ 1 行書く。表が無い・失敗しても画面には影響しない */
+async function clLogAccess(kind){
+  try{
+    await fetch(`${CLOUD.url}/rest/v1/access_log`, {method:"POST",
+      headers: Object.assign({Authorization: `Bearer ${await clToken()}`, "Content-Type":"application/json", Prefer:"return=minimal"}, clKeyHeaders()),
+      body: JSON.stringify({kind, ua: navigator.userAgent.slice(0, 200)})});
+  }catch(e){}
+}
 async function gunzipText(r){
   const ds = r.body.pipeThrough(new DecompressionStream("gzip"));
   const buf = await new Response(ds).arrayBuffer();
@@ -1226,7 +1234,7 @@ async function poll(){
     const st = await (await api("api/status")).json();
     const first = !APP.st; APP.st = st; APP.err = 0;
     if (first && st.readOnly){ RO = true; $("ftpBox").style.display = "none"; $("noteAdd").closest(".row").style.display = "none"; $("setBtn").textContent = "受信状況"; notesList(); }
-    if (first){ $("verTxt").textContent = `Ver. 2026-12-11.1 / サーバ Ver. ${st.version}`; document.title = `シーロメータ比較 - ${st.host}`; }
+    if (first){ $("verTxt").textContent = `Ver. 2026-12-15.1 / サーバ Ver. ${st.version}`; document.title = `シーロメータ比較 - ${st.host}`; }
     statusUi();
     if (st.seq !== APP.seq){
       let reload = first;
@@ -1823,6 +1831,7 @@ $("stLegend").innerHTML = "状態: " + Object.entries(STATUS_TEXT).map(([k,v])=>
     if (!CL.session){ clLogin(); return; }
     $("setBtn").insertAdjacentHTML("beforebegin", `<button id="clOut" title="${nEsc(CL.session.email || "")}">ログアウト</button>`);
     $("clOut").onclick = () => { CL.session = null; clSave(); location.reload(); };
+    clLogAccess("open"); setInterval(() => clLogAccess("open-1h"), 3600e3);
     await poll(); notesLoad();
     setInterval(poll, 60000);
     return;
